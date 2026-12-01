@@ -1,0 +1,377 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  AppSettings,
+  AppTab,
+  ChallengeSubTab,
+  ShortcutAction,
+} from './types';
+import { loadSettings, saveSettings } from './lib/storage';
+import { useAuth } from './hooks/useAuth';
+import { useChallengeData } from './hooks/useChallengeData';
+import { useDailyTasks } from './hooks/useDailyTasks';
+import { useTimer } from './hooks/useTimer';
+import { useKeyboard } from './hooks/useKeyboard';
+import { AuthScreen } from './components/auth/AuthScreen';
+import { QuoteIntro } from './components/quote/QuoteIntro';
+import { AppShell } from './components/shell/AppShell';
+import { CommandPalette } from './components/shell/CommandPalette';
+import { Dashboard } from './components/dashboard/Dashboard';
+import { ChallengePage } from './components/challenge/ChallengePage';
+import { DailyChallengePage } from './components/daily/DailyChallengePage';
+import { TimerPage } from './components/timer/TimerPage';
+import { SettingsPage } from './components/settings/SettingsPage';
+import { FloatingWidget } from './components/widget/FloatingWidget';
+
+export function App() {
+  const auth = useAuth();
+  const data = useChallengeData(auth.userId);
+  const daily = useDailyTasks(auth.userId);
+
+  const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
+  const [challengeSubTab, setChallengeSubTab] =
+    useState<ChallengeSubTab>('matrix');
+  const [creatingChallenge, setCreatingChallenge] = useState<boolean>(false);
+  const [sidebarOpen, setSidebarOpen] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.innerWidth >= 768 : true
+  );
+  const [showQuoteIntro, setShowQuoteIntro] = useState<boolean>(
+    () => loadSettings().show_quote_on_launch
+  );
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(null);
+
+  const hasAutoRoutedRef = useRef(false);
+
+  const flashToast = useCallback((msg: string) => {
+    setToast(msg);
+    window.setTimeout(() => {
+      setToast((prev) => (prev === msg ? null : prev));
+    }, 2600);
+  }, []);
+
+  // Auto-open Challenge tab on login / app open whenever a challenge already exists;
+  // otherwise keep landing on Dashboard.
+  useEffect(() => {
+    if (auth.authenticated && !data.loading && !hasAutoRoutedRef.current) {
+      hasAutoRoutedRef.current = true;
+      if (data.activeChallenge) {
+        setActiveTab('challenge');
+      } else {
+        setActiveTab('dashboard');
+      }
+    }
+  }, [auth.authenticated, data.loading, data.activeChallenge]);
+
+  // Apply theme + accent to root HTML element
+  useEffect(() => {
+    document.documentElement.setAttribute('data-theme', settings.theme);
+    document.documentElement.setAttribute('data-accent', settings.accent);
+  }, [settings.theme, settings.accent]);
+
+  const updateSettings = useCallback((patch: Partial<AppSettings>) => {
+    setSettings((prev) => {
+      const next: AppSettings = { ...prev, ...patch };
+      saveSettings(next);
+      return next;
+    });
+  }, []);
+
+  const updateWidget = useCallback((patch: Partial<AppSettings['widget']>) => {
+    setSettings((prev) => {
+      const next: AppSettings = {
+        ...prev,
+        widget: { ...prev.widget, ...patch },
+      };
+      saveSettings(next);
+      return next;
+    });
+  }, []);
+
+  const bestGhostSeconds = useMemo(() => {
+    const conquered = data.sessions.filter((s) => s.status === 'conquered');
+    if (conquered.length === 0) return 0;
+    return Math.max(...conquered.map((s) => s.actual_seconds));
+  }, [data.sessions]);
+
+  const timer = useTimer({
+    soundscape: settings.soundscape,
+    bestGhostSeconds,
+    onSessionFinished: data.recordFocusSession,
+  });
+
+  const handleQuickCheck = useCallback(async () => {
+    const checkedName = await data.toggleNextUncheckedToday();
+    if (checkedName) {
+      flashToast(`Checked off: ${checkedName}`);
+    } else if (data.activeChallenge) {
+      flashToast('All habits completed for today.');
+    } else {
+      flashToast('Create or load a challenge first.');
+      setActiveTab('challenge');
+    }
+  }, [data, flashToast]);
+
+  const shortcutHandlers = useMemo<Partial<Record<ShortcutAction, () => void>>>(
+    () => ({
+      command_palette: () => setPaletteOpen((o) => !o),
+      toggle_sidebar: () => setSidebarOpen((o) => !o),
+      quick_check: () => {
+        void handleQuickCheck();
+      },
+      quick_timer: () => {
+        setActiveTab('timer');
+        if (timer.phase === 'idle') timer.start();
+      },
+      trigger_quote: () => setShowQuoteIntro(true),
+      toggle_widget: () => updateWidget({ visible: !settings.widget.visible }),
+    }),
+    [handleQuickCheck, settings.widget.visible, timer, updateWidget]
+  );
+
+  useKeyboard(settings.shortcuts, shortcutHandlers, auth.authenticated);
+
+  // Loading state
+  if (auth.loading) {
+    return (
+      <div className="min-h-screen bg-[#111113] text-[#FAF9F7] flex items-center justify-center text-sm font-medium">
+        Loading VANTAGE...
+      </div>
+    );
+  }
+
+  // Auth Gate
+  if (!auth.authenticated) {
+    return (
+      <AuthScreen
+        error={auth.error}
+        onSignIn={async (email, pw) => {
+          hasAutoRoutedRef.current = false;
+          return auth.signInWithEmail(email, pw);
+        }}
+        onSignUp={async (email, pw, name) => {
+          hasAutoRoutedRef.current = false;
+          return auth.signUpWithEmail(email, pw, name);
+        }}
+        onGoogle={async () => {
+          hasAutoRoutedRef.current = false;
+          return auth.signInWithGoogle();
+        }}
+        onLocalPreview={async (name) => {
+          hasAutoRoutedRef.current = false;
+          await auth.enterLocalPreview(name);
+          setShowQuoteIntro(settings.show_quote_on_launch);
+        }}
+      />
+    );
+  }
+
+  // Kinetic Quote Entry Screen (on app launch or Alt+Q)
+  if (showQuoteIntro) {
+    return (
+      <QuoteIntro
+        filter={settings.quote_filter}
+        customQuotes={settings.custom_quotes}
+        dayNumber={data.analytics?.activeDayIndex}
+        totalDays={data.activeChallenge?.total_days}
+        challengeName={data.activeChallenge?.name}
+        onContinue={() => setShowQuoteIntro(false)}
+      />
+    );
+  }
+
+  // Next unchecked habit today for Floating Widget
+  const todayIdx = data.analytics?.activeDayIndex ?? 1;
+  const completedTodayIds = new Set(
+    data.logs
+      .filter((l) => l.day_index === todayIdx && l.completed)
+      .map((l) => l.habit_id)
+  );
+  const nextHabit = data.activeChallenge?.habits.find(
+    (h) => !completedTodayIds.has(h.id)
+  );
+
+  return (
+    <>
+      <AppShell
+        activeTab={activeTab}
+        challengeSubTab={challengeSubTab}
+        sidebarOpen={sidebarOpen}
+        onToggleSidebar={() => setSidebarOpen((o) => !o)}
+        onSelectTab={setActiveTab}
+        onSelectChallengeSubTab={(sub) => {
+          setChallengeSubTab(sub);
+          setCreatingChallenge(false);
+        }}
+        profile={auth.profile}
+        activeChallengeName={data.activeChallenge?.name}
+        dayProgressLabel={
+          data.activeChallenge && data.analytics
+            ? `DAY ${data.analytics.activeDayIndex}/${data.activeChallenge.total_days} · ${
+                data.analytics.todayAnalysis?.completion_pct ?? 0
+              }%`
+            : undefined
+        }
+        widgetVisible={settings.widget.visible}
+        onToggleWidget={() => updateWidget({ visible: !settings.widget.visible })}
+        onTriggerQuote={() => setShowQuoteIntro(true)}
+        onOpenPalette={() => setPaletteOpen(true)}
+      >
+        {activeTab === 'dashboard' && (
+          <Dashboard
+            profile={auth.profile}
+            challenge={data.activeChallenge}
+            logs={data.logs}
+            analytics={data.analytics}
+            onToggleHabitDay={data.toggleHabitDay}
+            onGoToChallenge={(sub) => {
+              if (sub) setChallengeSubTab(sub);
+              setCreatingChallenge(!data.activeChallenge);
+              setActiveTab('challenge');
+            }}
+            onLoadSampleArena={async () => {
+              await data.loadSampleArena();
+              setChallengeSubTab('matrix');
+              setActiveTab('challenge');
+              flashToast('Sample Protocol created — opened in Challenge Arena.');
+            }}
+          />
+        )}
+
+        {activeTab === 'challenge' && (
+          <ChallengePage
+            challenges={data.challenges}
+            activeChallenge={data.activeChallenge}
+            logs={data.logs}
+            analytics={data.analytics}
+            subTab={challengeSubTab}
+            isCreating={creatingChallenge}
+            onChangeCreating={setCreatingChallenge}
+            onChangeSubTab={setChallengeSubTab}
+            onSelectChallenge={data.selectChallenge}
+            onCreateChallenge={async (input) => {
+              const ch = await data.createChallenge(input);
+              setCreatingChallenge(false);
+              setChallengeSubTab('matrix');
+              setActiveTab('challenge');
+              return ch;
+            }}
+            onToggleHabitDay={data.toggleHabitDay}
+            onAddHabit={data.addHabitToActive}
+            onRemoveHabit={data.removeHabitFromActive}
+            onCompleteChallenge={data.completeActiveChallenge}
+          />
+        )}
+
+        {activeTab === 'daily_challenge' && (
+          <DailyChallengePage
+            tasks={daily.tasks}
+            tasksByDate={daily.tasksByDate}
+            onAddTask={daily.addTask}
+            onToggleTask={daily.toggleTask}
+            onRenameTask={daily.renameTask}
+            onDeleteTask={daily.deleteTask}
+            onCopyFromPreviousDay={async (dt) => {
+              const count = await daily.copyFromPreviousDay(dt);
+              if (count > 0) {
+                flashToast(`Copied ${count} task(s) from previous day.`);
+              } else {
+                flashToast('No uncopied tasks on previous day.');
+              }
+              return count;
+            }}
+          />
+        )}
+
+        {activeTab === 'timer' && (
+          <TimerPage
+            challenge={data.activeChallenge}
+            sessions={data.sessions}
+            soundscape={settings.soundscape}
+            onChangeSoundscape={(s) => updateSettings({ soundscape: s })}
+            onSessionFinished={data.recordFocusSession}
+            timerController={timer}
+          />
+        )}
+
+        {activeTab === 'settings' && (
+          <SettingsPage
+            profile={auth.profile}
+            settings={settings}
+            challenges={data.challenges}
+            authMode={auth.mode}
+            onUpdateProfile={auth.updateProfile}
+            onUpdateSettings={updateSettings}
+            onUpdateWidget={updateWidget}
+            onDeleteChallenge={data.removeChallenge}
+            onLoadSampleArena={async () => {
+              await data.loadSampleArena();
+              setChallengeSubTab('matrix');
+              setActiveTab('challenge');
+              flashToast('Loaded 60-Day Sample Protocol.');
+            }}
+            onTriggerQuote={() => setShowQuoteIntro(true)}
+            onSignOut={async () => {
+              hasAutoRoutedRef.current = false;
+              setActiveTab('dashboard');
+              await auth.signOut();
+            }}
+            onDataReset={async () => {
+              await Promise.all([data.reload(), daily.reload()]);
+              setActiveTab('dashboard');
+              flashToast('Local arena data cleared.');
+            }}
+          />
+        )}
+      </AppShell>
+
+      {/* Wispr Flow / Duolingo Style Always-On Resizable Floating Widget */}
+      <FloatingWidget
+        config={settings.widget}
+        onUpdateConfig={updateWidget}
+        challengeName={data.activeChallenge?.name}
+        dayIndex={todayIdx}
+        totalDays={data.activeChallenge?.total_days ?? 0}
+        todayPct={data.analytics?.todayAnalysis?.completion_pct ?? 0}
+        nextHabitName={nextHabit?.name ?? null}
+        timerRemainingSeconds={
+          timer.phase === 'overtime' ? timer.overtimeSeconds : timer.remainingSeconds
+        }
+        timerActive={
+          timer.phase === 'running' ||
+          timer.phase === 'paused' ||
+          timer.phase === 'overtime'
+        }
+        onQuickCheck={handleQuickCheck}
+        onOpenTimer={() => setActiveTab('timer')}
+      />
+
+      {/* Command Palette (Ctrl/Cmd + K) */}
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        onNavigate={setActiveTab}
+        onNavigateChallengeSub={setChallengeSubTab}
+        onToggleSidebar={() => setSidebarOpen((o) => !o)}
+        onQuickCheck={() => {
+          void handleQuickCheck();
+        }}
+        onTriggerQuote={() => setShowQuoteIntro(true)}
+        onToggleWidget={() => updateWidget({ visible: !settings.widget.visible })}
+        onQuickTimer={() => {
+          setActiveTab('timer');
+          if (timer.phase === 'idle') timer.start();
+        }}
+      />
+
+      {/* Crisp Floating Toast */}
+      {toast && (
+        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-[#111113] text-[#FAF9F7] border border-white/15 shadow-xl text-xs font-medium">
+          {toast}
+        </div>
+      )}
+    </>
+  );
+}
+
+export default App;

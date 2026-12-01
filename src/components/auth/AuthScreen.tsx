@@ -1,0 +1,235 @@
+import React, { useState } from 'react';
+import { ArrowRight, CheckCircle2, Cloud, Lock, Mail, Sparkles, User } from 'lucide-react';
+import { isSupabaseReady } from '../../lib/supabase';
+
+interface AuthScreenProps {
+  error: string | null;
+  onSignIn: (email: string, pw: string) => Promise<boolean>;
+  onSignUp: (email: string, pw: string, name: string) => Promise<boolean>;
+  onGoogle: () => Promise<boolean>;
+  onLocalPreview: (name?: string) => Promise<void>;
+}
+
+export const AuthScreen: React.FC<AuthScreenProps> = ({
+  error,
+  onSignIn,
+  onSignUp,
+  onGoogle,
+  onLocalPreview,
+}) => {
+  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [name, setName] = useState('Yash');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!email.trim()) return;
+    setBusy(true);
+    try {
+      if (mode === 'login') {
+        await onSignIn(email.trim(), password);
+      } else {
+        await onSignUp(email.trim(), password, name.trim() || 'Challenger');
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="min-h-screen w-full grid lg:grid-cols-2 bg-[#111113]">
+      {/* Left: Matte Obsidian Editorial Arena */}
+      <div className="hidden lg:flex flex-col justify-between p-12 bg-[#111113] text-[#F4F4F5] border-r border-white/10">
+        <div className="flex items-center gap-3">
+          <img src="/icon.svg" alt="VANTAGE" className="w-8 h-8 rounded-lg" />
+          <span className="font-display text-sm font-bold tracking-tight text-[#FAF9F7]">
+            VANTAGE
+          </span>
+        </div>
+
+        <div className="max-w-lg space-y-6">
+          <h1 className="font-display text-4xl sm:text-5xl leading-[1.08] font-bold tracking-tight text-[#FAF9F7]">
+            Beat yesterday. Every single day.
+          </h1>
+          <p className="text-sm text-[#A1A1AA] leading-relaxed">
+            N-day habit matrix, GitHub execution heatmap, focus timer, and floating progress widget.
+          </p>
+
+          <div className="pt-4 grid grid-cols-3 gap-4 border-t border-white/10">
+            {[
+              { k: 'N-DAY MATRIX', v: 'Any Duration' },
+              { k: 'HEATMAP', v: 'Live Proof' },
+              { k: 'LOCK-IN', v: 'Ghost Timer' },
+            ].map((item) => (
+              <div key={item.k}>
+                <div className="font-mono-num text-[10px] tracking-widest text-[#71717A]">
+                  {item.k}
+                </div>
+                <div className="text-sm font-medium text-[#E4E4E7] mt-1">{item.v}</div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        <div className="text-xs text-[#71717A] flex items-center gap-2">
+          <CheckCircle2 className="w-3.5 h-3.5 text-[#84A98C]" />
+          <span>Installable PWA across Laptop, Android & iOS</span>
+        </div>
+      </div>
+
+      {/* Right: Warm Alabaster Sign-In Surface */}
+      <div className="flex items-center justify-center p-6 sm:p-10 bg-[#FAF9F7] text-[#18181B]">
+        <div className="w-full max-w-md space-y-6">
+          <div className="lg:hidden flex items-center gap-2.5 mb-2">
+            <img src="/icon.svg" alt="VANTAGE" className="w-7 h-7 rounded-md" />
+            <span className="text-xs font-semibold tracking-wider uppercase text-[#52525B]">
+              VANTAGE
+            </span>
+          </div>
+
+          <div>
+            <h2 className="font-display text-3xl font-bold tracking-tight text-[#18181B]">
+              {mode === 'login' ? 'Sign In' : 'Create Account'}
+            </h2>
+            <p className="text-sm text-[#71717A] mt-1">
+              {isSupabaseReady
+                ? 'Synced across Laptop, Android & iPhone.'
+                : 'Ready to use offline now. Connect Supabase anytime in .env.'}
+            </p>
+          </div>
+
+          {/* Instant Preview Mode Card */}
+          <div className="rounded-2xl border border-[#E7E5E4] bg-white p-4 shadow-sm space-y-3">
+            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#3F5E47]">
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Quick Local Entry</span>
+            </div>
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Your name (e.g. Yash)"
+                className="flex-1 px-3 py-2 text-sm rounded-xl border border-[#D6D3D1] bg-[#FAF9F7] text-[#18181B] focus:outline-none focus:border-[#6B8F74]"
+              />
+              <button
+                type="button"
+                onClick={() => onLocalPreview(name || 'Challenger')}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#111113] text-[#FAF9F7] text-sm font-medium hover:bg-[#27272A] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span>Enter Now</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+
+          <div className="relative flex items-center py-1">
+            <div className="flex-grow border-t border-[#E7E5E4]" />
+            <span className="mx-3 text-[11px] font-mono-num uppercase tracking-widest text-[#A1A1AA]">
+              Or {isSupabaseReady ? 'Cloud Account' : 'Offline Profile Login'}
+            </span>
+            <div className="flex-grow border-t border-[#E7E5E4]" />
+          </div>
+
+          {/* Mode Toggle */}
+          <div className="grid grid-cols-2 p-1 rounded-xl bg-[#EFECE6] text-xs font-medium">
+            <button
+              type="button"
+              onClick={() => setMode('login')}
+              className={`py-2 rounded-lg transition-all cursor-pointer ${
+                mode === 'login'
+                  ? 'bg-white text-[#18181B] shadow-xs'
+                  : 'text-[#71717A] hover:text-[#18181B]'
+              }`}
+            >
+              Sign In
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('signup')}
+              className={`py-2 rounded-lg transition-all cursor-pointer ${
+                mode === 'signup'
+                  ? 'bg-white text-[#18181B] shadow-xs'
+                  : 'text-[#71717A] hover:text-[#18181B]'
+              }`}
+            >
+              Create Account
+            </button>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-3.5">
+            {mode === 'signup' && (
+              <div className="relative">
+                <User className="w-4 h-4 text-[#A1A1AA] absolute left-3.5 top-3" />
+                <input
+                  type="text"
+                  autoComplete="name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  placeholder="Display Name"
+                  className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-[#D6D3D1] bg-white focus:outline-none focus:border-[#6B8F74]"
+                  required
+                />
+              </div>
+            )}
+
+            <div className="relative">
+              <Mail className="w-4 h-4 text-[#A1A1AA] absolute left-3.5 top-3" />
+              <input
+                type="email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@domain.com"
+                className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-[#D6D3D1] bg-white focus:outline-none focus:border-[#6B8F74]"
+                required
+              />
+            </div>
+
+            <div className="relative">
+              <Lock className="w-4 h-4 text-[#A1A1AA] absolute left-3.5 top-3" />
+              <input
+                type="password"
+                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Password"
+                className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-[#D6D3D1] bg-white focus:outline-none focus:border-[#6B8F74]"
+                required={isSupabaseReady}
+              />
+            </div>
+
+            {error && (
+              <div className="rounded-xl px-3.5 py-2.5 text-xs bg-[#B4534A]/10 text-[#B4534A] border border-[#B4534A]/20">
+                {error}
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={busy}
+              className="w-full py-2.5 px-4 rounded-xl bg-[#18181B] text-white text-sm font-medium hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
+            >
+              {busy
+                ? 'Authenticating...'
+                : mode === 'login'
+                ? 'Sign In'
+                : 'Create Challenger Account'}
+            </button>
+          </form>
+
+          <button
+            type="button"
+            onClick={onGoogle}
+            className="w-full py-2.5 px-4 rounded-xl bg-white border border-[#D6D3D1] text-[#18181B] text-sm font-medium hover:bg-[#F5F3EE] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+          >
+            <Cloud className="w-4 h-4 text-[#6B8F74]" />
+            <span>Continue with Google</span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
