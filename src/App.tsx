@@ -6,9 +6,14 @@ import type {
   ShortcutAction,
 } from './types';
 import { loadSettings, saveSettings } from './lib/storage';
+import {
+  pushSettingsToCloud,
+  touchLocalSettingsUpdatedAt,
+} from './lib/sync';
 import { useAuth } from './hooks/useAuth';
 import { useChallengeData } from './hooks/useChallengeData';
 import { useDailyTasks } from './hooks/useDailyTasks';
+import { useCloudSync } from './hooks/useCloudSync';
 import { useTimer } from './hooks/useTimer';
 import { useKeyboard } from './hooks/useKeyboard';
 import { AuthScreen } from './components/auth/AuthScreen';
@@ -28,6 +33,8 @@ export function App() {
   const daily = useDailyTasks(auth.userId);
 
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const settingsRef = useRef(settings);
+  settingsRef.current = settings;
   const [activeTab, setActiveTab] = useState<AppTab>('dashboard');
   const [challengeSubTab, setChallengeSubTab] =
     useState<ChallengeSubTab>('matrix');
@@ -43,6 +50,34 @@ export function App() {
 
   const hasAutoRoutedRef = useRef(false);
 
+  const { applySyncedProfile } = auth;
+  const { applySyncedWorkspace } = data;
+  const { applySyncedTasks } = daily;
+
+  const cloudSync = useCloudSync({
+    userId: auth.userId,
+    mode: auth.mode,
+    authenticated: auth.authenticated,
+    settings,
+    authMeta: auth.authMeta,
+    onDataSynced: useCallback(
+      (result) => {
+        applySyncedProfile(result.profile);
+        applySyncedWorkspace({
+          challenges: result.challenges,
+          logs: result.logs,
+          sessions: result.sessions,
+        });
+        applySyncedTasks(result.dailyTasks);
+      },
+      [applySyncedProfile, applySyncedWorkspace, applySyncedTasks]
+    ),
+    onSettingsPulled: useCallback((nextSettings) => {
+      settingsRef.current = nextSettings;
+      setSettings(nextSettings);
+    }, []),
+  });
+
   const flashToast = useCallback((msg: string) => {
     setToast(msg);
     window.setTimeout(() => {
@@ -52,8 +87,21 @@ export function App() {
 
   // Auto-open Challenge tab on login / app open whenever a challenge already exists;
   // otherwise keep landing on Dashboard.
+  const initialCloudSettled =
+    !cloudSync.isCloudActive ||
+    data.activeChallenge !== null ||
+    (!cloudSync.syncing &&
+      (cloudSync.lastSyncedAt !== null ||
+        cloudSync.syncError !== null ||
+        !cloudSync.online));
+
   useEffect(() => {
-    if (auth.authenticated && !data.loading && !hasAutoRoutedRef.current) {
+    if (
+      auth.authenticated &&
+      !data.loading &&
+      initialCloudSettled &&
+      !hasAutoRoutedRef.current
+    ) {
       hasAutoRoutedRef.current = true;
       if (data.activeChallenge) {
         setActiveTab('challenge');
@@ -61,7 +109,12 @@ export function App() {
         setActiveTab('dashboard');
       }
     }
-  }, [auth.authenticated, data.loading, data.activeChallenge]);
+  }, [
+    auth.authenticated,
+    data.loading,
+    data.activeChallenge,
+    initialCloudSettled,
+  ]);
 
   // Apply theme + accent to root HTML element
   useEffect(() => {
@@ -69,24 +122,45 @@ export function App() {
     document.documentElement.setAttribute('data-accent', settings.accent);
   }, [settings.theme, settings.accent]);
 
-  const updateSettings = useCallback((patch: Partial<AppSettings>) => {
-    setSettings((prev) => {
-      const next: AppSettings = { ...prev, ...patch };
+  const updateSettings = useCallback(
+    (patch: Partial<AppSettings>) => {
+      const next: AppSettings = { ...settingsRef.current, ...patch };
+      settingsRef.current = next;
       saveSettings(next);
-      return next;
-    });
-  }, []);
+      touchLocalSettingsUpdatedAt();
+      setSettings(next);
+      if (
+        auth.authenticated &&
+        auth.mode === 'supabase' &&
+        auth.userId !== 'local-challenger'
+      ) {
+        void pushSettingsToCloud(auth.userId, next);
+      }
+    },
+    [auth.authenticated, auth.mode, auth.userId]
+  );
 
-  const updateWidget = useCallback((patch: Partial<AppSettings['widget']>) => {
-    setSettings((prev) => {
+  const updateWidget = useCallback(
+    (patch: Partial<AppSettings['widget']>) => {
       const next: AppSettings = {
-        ...prev,
-        widget: { ...prev.widget, ...patch },
+        ...settingsRef.current,
+        widget: { ...settingsRef.current.widget, ...patch },
       };
+      settingsRef.current = next;
       saveSettings(next);
-      return next;
-    });
-  }, []);
+      setSettings(next);
+      if (
+        (patch.visible !== undefined || patch.opacity !== undefined) &&
+        auth.authenticated &&
+        auth.mode === 'supabase' &&
+        auth.userId !== 'local-challenger'
+      ) {
+        touchLocalSettingsUpdatedAt();
+        void pushSettingsToCloud(auth.userId, next);
+      }
+    },
+    [auth.authenticated, auth.mode, auth.userId]
+  );
 
   const bestGhostSeconds = useMemo(() => {
     const conquered = data.sessions.filter((s) => s.status === 'conquered');
@@ -145,6 +219,8 @@ export function App() {
     return (
       <AuthScreen
         error={auth.error}
+        notice={auth.notice}
+        onClearFeedback={auth.clearFeedback}
         onSignIn={async (email, pw) => {
           hasAutoRoutedRef.current = false;
           return auth.signInWithEmail(email, pw);
@@ -216,6 +292,20 @@ export function App() {
         onToggleWidget={() => updateWidget({ visible: !settings.widget.visible })}
         onTriggerQuote={() => setShowQuoteIntro(true)}
         onOpenPalette={() => setPaletteOpen(true)}
+        syncState={
+          !cloudSync.isCloudActive
+            ? 'local'
+            : !cloudSync.online
+            ? 'offline'
+            : cloudSync.syncing
+            ? 'syncing'
+            : cloudSync.syncError
+            ? 'error'
+            : 'synced'
+        }
+        onSyncNow={() => {
+          void cloudSync.triggerSync(true);
+        }}
       >
         {activeTab === 'dashboard' && (
           <Dashboard
@@ -231,6 +321,7 @@ export function App() {
             }}
             onLoadSampleArena={async () => {
               await data.loadSampleArena();
+              void cloudSync.triggerSync(true);
               setChallengeSubTab('matrix');
               setActiveTab('challenge');
               flashToast('Sample Protocol created — opened in Challenge Arena.');
@@ -300,12 +391,14 @@ export function App() {
             settings={settings}
             challenges={data.challenges}
             authMode={auth.mode}
+            syncStatus={cloudSync}
             onUpdateProfile={auth.updateProfile}
             onUpdateSettings={updateSettings}
             onUpdateWidget={updateWidget}
             onDeleteChallenge={data.removeChallenge}
             onLoadSampleArena={async () => {
               await data.loadSampleArena();
+              void cloudSync.triggerSync(true);
               setChallengeSubTab('matrix');
               setActiveTab('challenge');
               flashToast('Loaded 60-Day Sample Protocol.');

@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Challenge, DailyLog, FocusSession, Habit } from '../types';
 import {
   addDaysISO,
   deleteChallengeById,
+  deleteHabitCloudAndLogs,
   formatDateISO,
   generateId,
   getAllChallenges,
@@ -27,20 +28,35 @@ export function useChallengeData(userId: string) {
   const [loading, setLoading] = useState(true);
   const [challenges, setChallenges] = useState<Challenge[]>([]);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const activeIdRef = useRef<string | null>(null);
+  activeIdRef.current = activeId;
   const [logs, setLogs] = useState<DailyLog[]>([]);
   const [sessions, setSessions] = useState<FocusSession[]>([]);
 
   const reload = useCallback(async () => {
     setLoading(true);
     try {
-      const [allCh, allSess] = await Promise.all([
+      const [allChRaw, allSessRaw] = await Promise.all([
         getAllChallenges(),
         getFocusSessions(),
       ]);
+      const allCh = allChRaw.filter(
+        (c) => c.user_id === userId || c.user_id === 'local-challenger'
+      );
+      const allSess = allSessRaw.filter(
+        (s) => s.user_id === userId || s.user_id === 'local-challenger'
+      );
       setChallenges(allCh);
       setSessions(allSess);
 
-      const active = allCh.find((c) => c.status === 'active') ?? allCh[0] ?? null;
+      const currentActiveId = activeIdRef.current;
+      const active =
+        (currentActiveId
+          ? allCh.find((c) => c.id === currentActiveId)
+          : undefined) ??
+        allCh.find((c) => c.status === 'active') ??
+        allCh[0] ??
+        null;
       if (active) {
         setActiveId(active.id);
         const chLogs = await getLogsByChallenge(active.id);
@@ -57,10 +73,44 @@ export function useChallengeData(userId: string) {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [userId]);
+
+  const applySyncedWorkspace = useCallback(
+    (snapshot: {
+      challenges: Challenge[];
+      logs: DailyLog[];
+      sessions: FocusSession[];
+    }) => {
+      const currentId = activeIdRef.current;
+      const currentMatch = currentId
+        ? snapshot.challenges.find((c) => c.id === currentId)
+        : undefined;
+      const nextActive =
+        (currentMatch && currentMatch.status === 'active'
+          ? currentMatch
+          : undefined) ??
+        snapshot.challenges.find((c) => c.status === 'active') ??
+        currentMatch ??
+        snapshot.challenges[0] ??
+        null;
+      const resolvedId = nextActive?.id ?? null;
+
+      activeIdRef.current = resolvedId;
+      setChallenges(snapshot.challenges);
+      setSessions(snapshot.sessions);
+      setActiveId(resolvedId);
+      setLogs(
+        resolvedId
+          ? snapshot.logs.filter((l) => l.challenge_id === resolvedId)
+          : []
+      );
+      setLoading(false);
+    },
+    []
+  );
 
   useEffect(() => {
-    reload();
+    void reload();
   }, [reload]);
 
   const activeChallenge = useMemo(
@@ -85,11 +135,15 @@ export function useChallengeData(userId: string) {
       habits: Omit<Habit, 'id' | 'challenge_id' | 'sort_order'>[];
     }) => {
       const id = generateId();
-      // Archive any currently active challenge before starting a new arena
+      const now = new Date().toISOString();
       const updatedExisting = await Promise.all(
         challenges.map(async (c) => {
           if (c.status === 'active') {
-            const archived: Challenge = { ...c, status: 'archived' };
+            const archived: Challenge = {
+              ...c,
+              status: 'archived',
+              updated_at: now,
+            };
             await saveChallenge(archived);
             return archived;
           }
@@ -107,7 +161,8 @@ export function useChallengeData(userId: string) {
         strict_mode: input.strict_mode,
         rest_weekdays: input.rest_weekdays,
         status: 'active',
-        created_at: new Date().toISOString(),
+        created_at: now,
+        updated_at: now,
         habits: input.habits.map((h, idx) => ({
           id: generateId(),
           challenge_id: id,
@@ -138,12 +193,13 @@ export function useChallengeData(userId: string) {
         (l) => l.habit_id === habitId && l.day_index === dayIndex
       );
       const nextLog: DailyLog = {
-        id: existing?.id ?? logId,
+        id: logId,
         challenge_id: activeChallenge.id,
         habit_id: habitId,
         day_index: dayIndex,
         date: dateStr,
         completed: !(existing?.completed ?? false),
+        updated_at: new Date().toISOString(),
       };
 
       setLogs((prev) => {
@@ -183,6 +239,7 @@ export function useChallengeData(userId: string) {
       };
       const updated: Challenge = {
         ...activeChallenge,
+        updated_at: new Date().toISOString(),
         habits: [...activeChallenge.habits, next],
       };
       await saveChallenge(updated);
@@ -196,24 +253,31 @@ export function useChallengeData(userId: string) {
       if (!activeChallenge) return;
       const updated: Challenge = {
         ...activeChallenge,
+        updated_at: new Date().toISOString(),
         habits: activeChallenge.habits.filter((h) => h.id !== habitId),
       };
-      await saveChallenge(updated);
       setChallenges((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      setLogs((prev) => prev.filter((l) => l.habit_id !== habitId));
+      await saveChallenge(updated);
+      await deleteHabitCloudAndLogs(habitId, activeChallenge.id, userId);
     },
-    [activeChallenge]
+    [activeChallenge, userId]
   );
 
   const completeActiveChallenge = useCallback(async () => {
     if (!activeChallenge) return;
-    const updated: Challenge = { ...activeChallenge, status: 'completed' };
+    const updated: Challenge = {
+      ...activeChallenge,
+      status: 'completed',
+      updated_at: new Date().toISOString(),
+    };
     await saveChallenge(updated);
     setChallenges((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
   }, [activeChallenge]);
 
   const removeChallenge = useCallback(
     async (id: string) => {
-      await deleteChallengeById(id);
+      await deleteChallengeById(id, userId);
       const remaining = challenges.filter((c) => c.id !== id);
       setChallenges(remaining);
       if (activeId === id) {
@@ -222,7 +286,7 @@ export function useChallengeData(userId: string) {
         setLogs(next ? await getLogsByChallenge(next.id) : []);
       }
     },
-    [challenges, activeId]
+    [challenges, activeId, userId]
   );
 
   const loadSampleArena = useCallback(async () => {
@@ -285,6 +349,7 @@ export function useChallengeData(userId: string) {
     sessions,
     analytics,
     reload,
+    applySyncedWorkspace,
     selectChallenge,
     createChallenge,
     toggleHabitDay,

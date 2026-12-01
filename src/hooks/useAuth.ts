@@ -1,12 +1,19 @@
-import { useCallback, useEffect, useState } from 'react';
-import type { Profile } from '../types';
-import { isSupabaseReady, supabase } from '../lib/supabase';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  clearAllUserStores,
+  clearSyncTombstones,
   DEFAULT_PROFILE,
   getProfile,
   LOCAL_AUTH_MODE_KEY,
   saveProfile,
 } from '../lib/storage';
+import {
+  getSupabaseClient,
+  isSupabaseConfigured,
+  onSupabaseConfigChange,
+} from '../lib/supabase';
+import { LOCAL_LAST_SYNCED_AT_KEY } from '../lib/sync';
+import type { Profile } from '../types';
 
 export interface AuthState {
   loading: boolean;
@@ -15,198 +22,283 @@ export interface AuthState {
   userId: string;
   profile: Profile;
   error: string | null;
+  notice: string | null;
+  authMeta?: {
+    email?: string;
+    displayName?: string;
+    avatarUrl?: string;
+  };
 }
 
 export function useAuth() {
+  const [configRevision, setConfigRevision] = useState(0);
   const [state, setState] = useState<AuthState>({
     loading: true,
     authenticated: false,
-    mode: isSupabaseReady ? 'supabase' : 'local',
+    mode: isSupabaseConfigured() ? 'supabase' : 'local',
     userId: 'local-challenger',
     profile: DEFAULT_PROFILE,
     error: null,
+    notice: null,
   });
+
+  const profileRef = useRef(state.profile);
+  profileRef.current = state.profile;
+  const stateRef = useRef(state);
+  stateRef.current = state;
+
+  useEffect(() => {
+    return onSupabaseConfigChange(() => {
+      setConfigRevision((n) => n + 1);
+    });
+  }, []);
 
   const hydrateLocal = useCallback(async (displayName?: string, email?: string) => {
     const existing = await getProfile('local-challenger');
-    const merged: Profile = {
+    const cleanName = displayName?.trim();
+    const derivedHandle = cleanName
+      ? cleanName.toLowerCase().replace(/[^a-z0-9_]/g, '') || 'challenger'
+      : existing.handle;
+    const updated: Profile = {
       ...existing,
       id: 'local-challenger',
-      display_name: displayName?.trim() || existing.display_name || 'Challenger',
-      email: email?.trim() || existing.email || 'challenger@vantage.local',
+      display_name: cleanName || existing.display_name,
+      email: email?.trim() || existing.email,
       handle:
-        (displayName?.trim() || existing.handle || 'challenger')
-          .toLowerCase()
-          .replace(/[^a-z0-9_]/g, '') || 'challenger',
+        existing.handle === 'challenger' && cleanName
+          ? derivedHandle
+          : existing.handle,
     };
-    await saveProfile(merged);
-    localStorage.setItem(LOCAL_AUTH_MODE_KEY, 'active');
+    await saveProfile(updated);
+    localStorage.setItem(LOCAL_AUTH_MODE_KEY, '1');
     setState({
       loading: false,
       authenticated: true,
       mode: 'local',
       userId: 'local-challenger',
-      profile: merged,
+      profile: updated,
       error: null,
+      notice: null,
     });
   }, []);
 
+  const hydrateCloudUser = useCallback(
+    async (user: {
+      id: string;
+      email?: string;
+      user_metadata?: Record<string, unknown>;
+    }) => {
+      const metaName = String(
+        user.user_metadata?.full_name ?? user.user_metadata?.name ?? ''
+      ).trim();
+      const metaAvatar = String(user.user_metadata?.avatar_url ?? '').trim();
+      const email = user.email ?? '';
+
+      const base = await getProfile(user.id);
+      const patched: Profile = {
+        ...base,
+        id: user.id,
+        email: email || base.email,
+        display_name:
+          base.display_name === 'Challenger' && metaName
+            ? metaName
+            : base.display_name,
+        handle:
+          base.handle === 'challenger' && email
+            ? email
+                .split('@')[0]
+                .toLowerCase()
+                .replace(/[^a-z0-9_]/g, '') || 'challenger'
+            : base.handle,
+        avatar_url: base.avatar_url || metaAvatar || '',
+      };
+
+      localStorage.removeItem(LOCAL_AUTH_MODE_KEY);
+      setState({
+        loading: false,
+        authenticated: true,
+        mode: 'supabase',
+        userId: user.id,
+        profile: patched,
+        error: null,
+        notice: null,
+        authMeta: {
+          email,
+          displayName: metaName || patched.display_name,
+          avatarUrl: metaAvatar || patched.avatar_url,
+        },
+      });
+    },
+    []
+  );
+
   useEffect(() => {
-    let active = true;
+    let cancelled = false;
+    let unsubscribe: (() => void) | undefined;
 
     async function init() {
-      if (isSupabaseReady && supabase) {
+      const supabase = getSupabaseClient();
+      const localFlag = localStorage.getItem(LOCAL_AUTH_MODE_KEY);
+
+      if (supabase) {
         try {
           const { data } = await supabase.auth.getSession();
-          if (!active) return;
+          if (cancelled) return;
           if (data.session?.user) {
-            const u = data.session.user;
-            const prof = await getProfile(u.id);
-            const enriched: Profile = {
-              ...prof,
-              id: u.id,
-              email: u.email ?? prof.email,
-              display_name:
-                (u.user_metadata?.full_name as string | undefined) ||
-                prof.display_name ||
-                'Challenger',
-            };
-            await saveProfile(enriched);
-            if (!active) return;
+            await hydrateCloudUser(data.session.user);
+          } else if (localFlag === '1') {
+            await hydrateLocal();
+          } else {
             setState({
               loading: false,
-              authenticated: true,
+              authenticated: false,
               mode: 'supabase',
-              userId: u.id,
-              profile: enriched,
+              userId: 'local-challenger',
+              profile: DEFAULT_PROFILE,
               error: null,
+              notice: null,
             });
-            return;
           }
         } catch {
-          // Fall through to check local session
+          if (!cancelled) {
+            if (localFlag === '1') {
+              await hydrateLocal();
+            } else {
+              setState((s) => ({
+                ...s,
+                loading: false,
+                mode: 'supabase',
+              }));
+            }
+          }
         }
-      }
 
-      try {
-        const localActive = localStorage.getItem(LOCAL_AUTH_MODE_KEY) === 'active';
-        if (localActive) {
-          const prof = await getProfile('local-challenger');
-          if (!active) return;
+        const { data: sub } = supabase.auth.onAuthStateChange(
+          async (_event, session) => {
+            if (cancelled) return;
+            if (session?.user) {
+              await hydrateCloudUser(session.user);
+            } else if (localStorage.getItem(LOCAL_AUTH_MODE_KEY) === '1') {
+              await hydrateLocal();
+            } else {
+              setState({
+                loading: false,
+                authenticated: false,
+                mode: 'supabase',
+                userId: 'local-challenger',
+                profile: DEFAULT_PROFILE,
+                error: null,
+                notice: null,
+              });
+            }
+          }
+        );
+        unsubscribe = () => sub.subscription.unsubscribe();
+      } else {
+        if (localFlag === '1') {
+          await hydrateLocal();
+        } else {
           setState({
             loading: false,
-            authenticated: true,
+            authenticated: false,
             mode: 'local',
             userId: 'local-challenger',
-            profile: prof,
+            profile: DEFAULT_PROFILE,
             error: null,
+            notice: null,
           });
-          return;
         }
-      } catch {
-        // Fallback safely even if IDB fails/blocks
-        if (!active) return;
-        setState({
-          loading: false,
-          authenticated: true,
-          mode: 'local',
-          userId: 'local-challenger',
-          profile: DEFAULT_PROFILE,
-          error: null,
-        });
-        return;
-      }
-
-      if (active) {
-        setState((prev) => ({ ...prev, loading: false }));
       }
     }
 
-    init();
-
-    if (isSupabaseReady && supabase) {
-      const { data: sub } = supabase.auth.onAuthStateChange(async (_event, session) => {
-        if (!active) return;
-        if (session?.user) {
-          const u = session.user;
-          const prof = await getProfile(u.id);
-          setState({
-            loading: false,
-            authenticated: true,
-            mode: 'supabase',
-            userId: u.id,
-            profile: { ...prof, id: u.id, email: u.email ?? prof.email },
-            error: null,
-          });
-        }
-      });
-      return () => {
-        active = false;
-        sub.subscription.unsubscribe();
-      };
-    }
-
+    void init();
     return () => {
-      active = false;
+      cancelled = true;
+      unsubscribe?.();
     };
-  }, []);
+  }, [configRevision, hydrateCloudUser, hydrateLocal]);
 
-  const signInWithEmail = useCallback(async (email: string, password: string) => {
-    setState((s) => ({ ...s, error: null }));
-    if (!isSupabaseReady || !supabase) {
-      await hydrateLocal(email.split('@')[0], email);
-      return true;
-    }
-    const { error } = await supabase.auth.signInWithPassword({ email, password });
-    if (error) {
-      setState((s) => ({ ...s, error: error.message }));
-      return false;
-    }
-    return true;
-  }, [hydrateLocal]);
-
-  const signUpWithEmail = useCallback(
-    async (email: string, password: string, displayName: string) => {
-      setState((s) => ({ ...s, error: null }));
-      if (!isSupabaseReady || !supabase) {
-        await hydrateLocal(displayName || email.split('@')[0], email);
+  const signInWithEmail = useCallback(
+    async (email: string, password: string): Promise<boolean> => {
+      setState((s) => ({ ...s, error: null, notice: null }));
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        await hydrateLocal(email.split('@')[0] || 'Challenger', email);
         return true;
       }
-      const { data, error } = await supabase.auth.signUp({
-        email,
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
         password,
-        options: { data: { full_name: displayName } },
       });
       if (error) {
         setState((s) => ({ ...s, error: error.message }));
         return false;
-      }
-      if (data.user) {
-        await saveProfile({
-          ...DEFAULT_PROFILE,
-          id: data.user.id,
-          email,
-          display_name: displayName || 'Challenger',
-          handle: displayName.toLowerCase().replace(/[^a-z0-9_]/g, '') || 'challenger',
-        });
       }
       return true;
     },
     [hydrateLocal]
   );
 
-  const signInWithGoogle = useCallback(async () => {
-    setState((s) => ({ ...s, error: null }));
-    if (!isSupabaseReady || !supabase) {
+  const signUpWithEmail = useCallback(
+    async (email: string, password: string, displayName: string): Promise<boolean> => {
+      setState((s) => ({ ...s, error: null, notice: null }));
+      const supabase = getSupabaseClient();
+      if (!supabase) {
+        await hydrateLocal(displayName || email.split('@')[0] || 'Challenger', email);
+        return true;
+      }
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: { full_name: displayName.trim() || undefined },
+          emailRedirectTo:
+            typeof window !== 'undefined' ? window.location.origin : undefined,
+        },
+      });
+      if (error) {
+        setState((s) => ({ ...s, error: error.message }));
+        return false;
+      }
+      // Supabase returns empty identities when account already exists (with enumeration protection)
+      if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+        setState((s) => ({
+          ...s,
+          error: 'An account with this email already exists. Switch to Sign In instead.',
+        }));
+        return false;
+      }
+      if (data.user && !data.session) {
+        setState((s) => ({
+          ...s,
+          error: null,
+          notice:
+            'Verification email sent! Click the confirmation link in your inbox, then sign in.',
+        }));
+        return true;
+      }
+      return true;
+    },
+    [hydrateLocal]
+  );
+
+  const signInWithGoogle = useCallback(async (): Promise<boolean> => {
+    setState((s) => ({ ...s, error: null, notice: null }));
+    const supabase = getSupabaseClient();
+    if (!supabase) {
       setState((s) => ({
         ...s,
-        error: 'Add VITE_SUPABASE_URL & VITE_SUPABASE_ANON_KEY in .env to enable Google OAuth, or enter Instant Preview Mode below.',
+        error:
+          'Configure your Supabase URL & Anon Key first to enable Google Sign-In, or use Offline Workspace below.',
       }));
       return false;
     }
     const { error } = await supabase.auth.signInWithOAuth({
       provider: 'google',
-      options: { redirectTo: window.location.origin },
+      options: {
+        redirectTo:
+          typeof window !== 'undefined' ? window.location.origin : undefined,
+      },
     });
     if (error) {
       setState((s) => ({ ...s, error: error.message }));
@@ -216,31 +308,59 @@ export function useAuth() {
   }, []);
 
   const enterLocalPreview = useCallback(
-    async (name = 'Yash') => {
-      await hydrateLocal(name, 'challenger@vantage.local');
+    async (displayName?: string) => {
+      await hydrateLocal(displayName);
     },
     [hydrateLocal]
   );
 
-  const updateProfile = useCallback(
-    async (patch: Partial<Profile>) => {
-      const updated = { ...state.profile, ...patch };
-      setState((prev) => ({ ...prev, profile: updated }));
-      await saveProfile(updated).catch(() => undefined);
-    },
-    [state.profile]
-  );
+  const updateProfile = useCallback(async (patch: Partial<Profile>) => {
+    const updated: Profile = { ...profileRef.current, ...patch };
+    profileRef.current = updated;
+    setState((s) => ({ ...s, profile: updated }));
+    await saveProfile(updated);
+  }, []);
+
+  const applySyncedProfile = useCallback((cloudProfile: Profile) => {
+    profileRef.current = cloudProfile;
+    setState((s) => ({ ...s, profile: cloudProfile }));
+  }, []);
+
+  const clearFeedback = useCallback(() => {
+    setState((s) =>
+      s.error || s.notice ? { ...s, error: null, notice: null } : s
+    );
+  }, []);
 
   const signOut = useCallback(async () => {
+    const prev = stateRef.current;
+    const wasCloud =
+      prev.mode === 'supabase' &&
+      prev.authenticated &&
+      prev.userId !== 'local-challenger';
+
     localStorage.removeItem(LOCAL_AUTH_MODE_KEY);
-    if (isSupabaseReady && supabase) {
+    localStorage.removeItem(LOCAL_LAST_SYNCED_AT_KEY);
+    clearSyncTombstones();
+
+    if (wasCloud) {
+      await clearAllUserStores();
+    }
+
+    const supabase = getSupabaseClient();
+    if (supabase) {
       await supabase.auth.signOut().catch(() => undefined);
     }
-    setState((prev) => ({
-      ...prev,
+
+    setState({
+      loading: false,
       authenticated: false,
+      mode: isSupabaseConfigured() ? 'supabase' : 'local',
+      userId: 'local-challenger',
+      profile: DEFAULT_PROFILE,
       error: null,
-    }));
+      notice: null,
+    });
   }, []);
 
   return {
@@ -250,6 +370,8 @@ export function useAuth() {
     signInWithGoogle,
     enterLocalPreview,
     updateProfile,
+    applySyncedProfile,
+    clearFeedback,
     signOut,
   };
 }

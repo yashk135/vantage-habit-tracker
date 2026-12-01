@@ -104,25 +104,32 @@ alter table public.focus_sessions enable row level security;
 alter table public.follows enable row level security;
 alter table public.direct_messages enable row level security;
 
+drop policy if exists "Users manage own profile" on public.profiles;
 create policy "Users manage own profile" on public.profiles
   for all using (auth.uid() = id) with check (auth.uid() = id);
 
+drop policy if exists "Users manage own challenges" on public.challenges;
 create policy "Users manage own challenges" on public.challenges
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
+drop policy if exists "Users manage own habits" on public.habits;
 create policy "Users manage own habits" on public.habits
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
+drop policy if exists "Users manage own daily_logs" on public.daily_logs;
 create policy "Users manage own daily_logs" on public.daily_logs
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
+drop policy if exists "Users manage own focus_sessions" on public.focus_sessions;
 create policy "Users manage own focus_sessions" on public.focus_sessions
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
 
+drop policy if exists "Users view own follows" on public.follows;
 create policy "Users view own follows" on public.follows
   for all using (auth.uid() = follower_id or auth.uid() = following_id)
   with check (auth.uid() = follower_id);
 
+drop policy if exists "Users manage own direct_messages" on public.direct_messages;
 create policy "Users manage own direct_messages" on public.direct_messages
   for all using (auth.uid() = sender_id or auth.uid() = recipient_id)
   with check (auth.uid() = sender_id);
@@ -140,5 +147,74 @@ create table if not exists public.daily_tasks (
 
 alter table public.daily_tasks enable row level security;
 
+drop policy if exists "Users manage own daily_tasks" on public.daily_tasks;
 create policy "Users manage own daily_tasks" on public.daily_tasks
   for all using (auth.uid() = user_id) with check (auth.uid() = user_id);
+
+-- Ensure updated_at exists on daily_tasks for multi-device LWW sync
+alter table public.daily_tasks
+  add column if not exists updated_at timestamptz not null default now();
+
+-- Auto-create profile row when a new user signs up via Email or Google OAuth
+create or replace function public.handle_new_user()
+returns trigger
+language plpgsql
+security definer set search_path = public
+as $$
+declare
+  base_handle text;
+begin
+  base_handle := lower(regexp_replace(split_part(coalesce(new.email, 'challenger'), '@', 1), '[^a-zA-Z0-9_]', '', 'g'));
+  if base_handle = '' then
+    base_handle := 'challenger';
+  end if;
+
+  insert into public.profiles (id, email, display_name, handle, avatar_url)
+  values (
+    new.id,
+    coalesce(new.email, ''),
+    coalesce(new.raw_user_meta_data->>'full_name', new.raw_user_meta_data->>'name', split_part(coalesce(new.email, 'Challenger'), '@', 1)),
+    base_handle || '_' || substr(new.id::text, 1, 4),
+    coalesce(new.raw_user_meta_data->>'avatar_url', '')
+  )
+  on conflict (id) do nothing;
+  return new;
+end;
+$$;
+
+drop trigger if exists on_auth_user_created on auth.users;
+create trigger on_auth_user_created
+  after insert on auth.users
+  for each row execute procedure public.handle_new_user();
+
+-- Enable Supabase Realtime replication for instant multi-device sync
+do $$
+begin
+  alter publication supabase_realtime add table public.profiles;
+exception when duplicate_object or undefined_object then null;
+end $$;
+do $$
+begin
+  alter publication supabase_realtime add table public.challenges;
+exception when duplicate_object or undefined_object then null;
+end $$;
+do $$
+begin
+  alter publication supabase_realtime add table public.habits;
+exception when duplicate_object or undefined_object then null;
+end $$;
+do $$
+begin
+  alter publication supabase_realtime add table public.daily_logs;
+exception when duplicate_object or undefined_object then null;
+end $$;
+do $$
+begin
+  alter publication supabase_realtime add table public.daily_tasks;
+exception when duplicate_object or undefined_object then null;
+end $$;
+do $$
+begin
+  alter publication supabase_realtime add table public.focus_sessions;
+exception when duplicate_object or undefined_object then null;
+end $$;

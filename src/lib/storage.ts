@@ -7,7 +7,7 @@ import type {
   Habit,
   Profile,
 } from '../types';
-import { isSupabaseReady, supabase } from './supabase';
+import { getSupabaseClient } from './supabase';
 
 // ─── Safe UUID Generator (Works over both HTTPS/localhost & plain HTTP LAN) ──
 
@@ -45,6 +45,67 @@ const STORES = {
 export const LOCAL_SETTINGS_KEY = 'vantage_app_settings_v1';
 export const LOCAL_SEEN_QUOTES_KEY = 'vantage_seen_quotes_v1';
 export const LOCAL_AUTH_MODE_KEY = 'vantage_local_session_v1';
+export const LOCAL_TOMBSTONES_KEY = 'vantage_sync_tombstones_v1';
+
+export interface SyncTombstones {
+  challenges: string[];
+  habits: string[];
+  daily_tasks: string[];
+}
+
+export function getSyncTombstones(): SyncTombstones {
+  try {
+    const raw = localStorage.getItem(LOCAL_TOMBSTONES_KEY);
+    if (!raw) return { challenges: [], habits: [], daily_tasks: [] };
+    const parsed = JSON.parse(raw) as Partial<SyncTombstones>;
+    return {
+      challenges: Array.isArray(parsed.challenges) ? parsed.challenges : [],
+      habits: Array.isArray(parsed.habits) ? parsed.habits : [],
+      daily_tasks: Array.isArray(parsed.daily_tasks) ? parsed.daily_tasks : [],
+    };
+  } catch {
+    return { challenges: [], habits: [], daily_tasks: [] };
+  }
+}
+
+export function recordDeletionTombstone(
+  kind: keyof SyncTombstones,
+  id: string
+): void {
+  try {
+    const current = getSyncTombstones();
+    if (!current[kind].includes(id)) {
+      current[kind].push(id);
+      localStorage.setItem(LOCAL_TOMBSTONES_KEY, JSON.stringify(current));
+    }
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function clearSyncTombstones(partial?: Partial<SyncTombstones>): void {
+  try {
+    if (!partial) {
+      localStorage.removeItem(LOCAL_TOMBSTONES_KEY);
+      return;
+    }
+    const current = getSyncTombstones();
+    const next: SyncTombstones = {
+      challenges: partial.challenges
+        ? current.challenges.filter((id) => !partial.challenges!.includes(id))
+        : current.challenges,
+      habits: partial.habits
+        ? current.habits.filter((id) => !partial.habits!.includes(id))
+        : current.habits,
+      daily_tasks: partial.daily_tasks
+        ? current.daily_tasks.filter((id) => !partial.daily_tasks!.includes(id))
+        : current.daily_tasks,
+    };
+    localStorage.setItem(LOCAL_TOMBSTONES_KEY, JSON.stringify(next));
+  } catch {
+    // Ignore
+  }
+}
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'hybrid',
@@ -223,7 +284,8 @@ export async function getProfile(userId?: string): Promise<Profile> {
   const match = userId ? profiles.find((p) => p.id === userId) : profiles[0];
   if (match) return match;
 
-  if (isSupabaseReady && supabase && userId) {
+  const supabase = getSupabaseClient();
+  if (supabase && userId && userId !== 'local-challenger') {
     try {
       const { data } = await supabase
         .from('profiles')
@@ -257,7 +319,8 @@ export async function getProfile(userId?: string): Promise<Profile> {
 export async function saveProfile(profile: Profile): Promise<void> {
   await idbPut(STORES.PROFILE, profile);
 
-  if (isSupabaseReady && supabase && profile.id !== 'local-challenger') {
+  const supabase = getSupabaseClient();
+  if (supabase && profile.id !== 'local-challenger') {
     try {
       await supabase.from('profiles').upsert({
         id: profile.id,
@@ -284,9 +347,12 @@ export async function getAllChallenges(): Promise<Challenge[]> {
 }
 
 export async function saveChallenge(challenge: Challenge): Promise<void> {
-  await idbPut(STORES.CHALLENGES, challenge);
+  const updatedAt = challenge.updated_at ?? new Date().toISOString();
+  const stamped: Challenge = { ...challenge, updated_at: updatedAt };
+  await idbPut(STORES.CHALLENGES, stamped);
 
-  if (isSupabaseReady && supabase && challenge.user_id !== 'local-challenger') {
+  const supabase = getSupabaseClient();
+  if (supabase && challenge.user_id !== 'local-challenger') {
     try {
       await supabase.from('challenges').upsert({
         id: challenge.id,
@@ -298,7 +364,8 @@ export async function saveChallenge(challenge: Challenge): Promise<void> {
         strict_mode: challenge.strict_mode,
         rest_weekdays: challenge.rest_weekdays,
         status: challenge.status,
-        updated_at: new Date().toISOString(),
+        created_at: challenge.created_at,
+        updated_at: updatedAt,
       });
       if (challenge.habits.length > 0) {
         await supabase.from('habits').upsert(
@@ -320,17 +387,78 @@ export async function saveChallenge(challenge: Challenge): Promise<void> {
   }
 }
 
-export async function deleteChallengeById(challengeId: string): Promise<void> {
+export async function deleteChallengeById(
+  challengeId: string,
+  userId?: string
+): Promise<void> {
   await idbDelete(STORES.CHALLENGES, challengeId);
   const logs = await getLogsByChallenge(challengeId);
   for (const l of logs) {
     await idbDelete(STORES.LOGS, l.id);
   }
-  if (isSupabaseReady && supabase) {
-    try {
-      await supabase.from('challenges').delete().eq('id', challengeId);
-    } catch {
-      // Ignore offline
+  const sessions = await idbGetAll<FocusSession>(STORES.SESSIONS);
+  for (const s of sessions) {
+    if (s.challenge_id === challengeId) {
+      await idbPut(STORES.SESSIONS, {
+        ...s,
+        challenge_id: undefined,
+        habit_id: undefined,
+      });
+    }
+  }
+  if (!userId || userId !== 'local-challenger') {
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      try {
+        const { error } = await supabase
+          .from('challenges')
+          .delete()
+          .eq('id', challengeId);
+        if (error) {
+          recordDeletionTombstone('challenges', challengeId);
+        }
+      } catch {
+        recordDeletionTombstone('challenges', challengeId);
+      }
+    } else if (userId) {
+      recordDeletionTombstone('challenges', challengeId);
+    }
+  }
+}
+
+export async function deleteHabitCloudAndLogs(
+  habitId: string,
+  challengeId: string,
+  userId: string
+): Promise<void> {
+  const logs = await getLogsByChallenge(challengeId);
+  for (const l of logs) {
+    if (l.habit_id === habitId) {
+      await idbDelete(STORES.LOGS, l.id);
+    }
+  }
+  const sessions = await idbGetAll<FocusSession>(STORES.SESSIONS);
+  for (const s of sessions) {
+    if (s.habit_id === habitId) {
+      await idbPut(STORES.SESSIONS, { ...s, habit_id: undefined });
+    }
+  }
+  if (userId !== 'local-challenger') {
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      try {
+        const { error } = await supabase
+          .from('habits')
+          .delete()
+          .eq('id', habitId);
+        if (error) {
+          recordDeletionTombstone('habits', habitId);
+        }
+      } catch {
+        recordDeletionTombstone('habits', habitId);
+      }
+    } else {
+      recordDeletionTombstone('habits', habitId);
     }
   }
 }
@@ -356,20 +484,26 @@ export async function upsertDailyLog(
   log: DailyLog,
   userId: string
 ): Promise<void> {
-  await idbPut(STORES.LOGS, log);
+  const updatedAt = log.updated_at ?? new Date().toISOString();
+  const canonical: DailyLog = {
+    ...log,
+    id: `${log.habit_id}_${log.day_index}`,
+    updated_at: updatedAt,
+  };
+  await idbPut(STORES.LOGS, canonical);
 
-  if (isSupabaseReady && supabase && userId !== 'local-challenger') {
+  const supabase = getSupabaseClient();
+  if (supabase && userId !== 'local-challenger') {
     try {
       await supabase.from('daily_logs').upsert(
         {
-          id: log.id,
-          challenge_id: log.challenge_id,
-          habit_id: log.habit_id,
+          challenge_id: canonical.challenge_id,
+          habit_id: canonical.habit_id,
           user_id: userId,
-          day_index: log.day_index,
-          date_str: log.date,
-          completed: log.completed,
-          updated_at: new Date().toISOString(),
+          day_index: canonical.day_index,
+          date_str: canonical.date,
+          completed: canonical.completed,
+          updated_at: updatedAt,
         },
         { onConflict: 'habit_id,day_index' }
       );
@@ -389,9 +523,10 @@ export async function getFocusSessions(): Promise<FocusSession[]> {
 export async function saveFocusSession(session: FocusSession): Promise<void> {
   await idbPut(STORES.SESSIONS, session);
 
-  if (isSupabaseReady && supabase && session.user_id !== 'local-challenger') {
+  const supabase = getSupabaseClient();
+  if (supabase && session.user_id !== 'local-challenger') {
     try {
-      await supabase.from('focus_sessions').upsert({
+      const payload = {
         id: session.id,
         user_id: session.user_id,
         challenge_id: session.challenge_id ?? null,
@@ -402,8 +537,17 @@ export async function saveFocusSession(session: FocusSession): Promise<void> {
         actual_seconds: session.actual_seconds,
         overtime_seconds: session.overtime_seconds,
         status: session.status,
+        started_at: session.created_at,
         ended_at: session.created_at,
-      });
+      };
+      const { error } = await supabase.from('focus_sessions').upsert(payload);
+      if (error?.code === '23503') {
+        await supabase.from('focus_sessions').upsert({
+          ...payload,
+          challenge_id: null,
+          habit_id: null,
+        });
+      }
     } catch {
       // Saved locally
     }
@@ -418,9 +562,14 @@ export async function getAllDailyTasks(): Promise<DailyTask[]> {
 }
 
 export async function saveDailyTask(task: DailyTask): Promise<void> {
-  await idbPut(STORES.DAILY_TASKS, task);
+  const stamped: DailyTask = {
+    ...task,
+    updated_at: task.updated_at ?? new Date().toISOString(),
+  };
+  await idbPut(STORES.DAILY_TASKS, stamped);
 
-  if (isSupabaseReady && supabase && task.user_id !== 'local-challenger') {
+  const supabase = getSupabaseClient();
+  if (supabase && task.user_id !== 'local-challenger') {
     try {
       await supabase.from('daily_tasks').upsert({
         id: task.id,
@@ -437,13 +586,27 @@ export async function saveDailyTask(task: DailyTask): Promise<void> {
   }
 }
 
-export async function deleteDailyTaskById(taskId: string): Promise<void> {
+export async function deleteDailyTaskById(
+  taskId: string,
+  userId?: string
+): Promise<void> {
   await idbDelete(STORES.DAILY_TASKS, taskId);
-  if (isSupabaseReady && supabase) {
-    try {
-      await supabase.from('daily_tasks').delete().eq('id', taskId);
-    } catch {
-      // Ignore offline
+  if (!userId || userId !== 'local-challenger') {
+    const supabase = getSupabaseClient();
+    if (supabase) {
+      try {
+        const { error } = await supabase
+          .from('daily_tasks')
+          .delete()
+          .eq('id', taskId);
+        if (error) {
+          recordDeletionTombstone('daily_tasks', taskId);
+        }
+      } catch {
+        recordDeletionTombstone('daily_tasks', taskId);
+      }
+    } else if (userId) {
+      recordDeletionTombstone('daily_tasks', taskId);
     }
   }
 }
@@ -671,7 +834,53 @@ export async function exportAllDataJSON(): Promise<string> {
   );
 }
 
+export async function replaceSyncedLocalSnapshot(snapshot: {
+  profile?: Profile;
+  challenges: Challenge[];
+  logs: DailyLog[];
+  sessions: FocusSession[];
+  dailyTasks: DailyTask[];
+}): Promise<void> {
+  const db = await openDB();
+  return new Promise((resolve, reject) => {
+    const stores = [
+      STORES.CHALLENGES,
+      STORES.LOGS,
+      STORES.SESSIONS,
+      STORES.DAILY_TASKS,
+      ...(snapshot.profile ? [STORES.PROFILE] : []),
+    ];
+    const tx = db.transaction(stores, 'readwrite');
+    if (snapshot.profile) {
+      tx.objectStore(STORES.PROFILE).put(snapshot.profile);
+    }
+    const chStore = tx.objectStore(STORES.CHALLENGES);
+    chStore.clear();
+    snapshot.challenges.forEach((c) => chStore.put(c));
+
+    const logStore = tx.objectStore(STORES.LOGS);
+    logStore.clear();
+    snapshot.logs.forEach((l) => logStore.put(l));
+
+    const sesStore = tx.objectStore(STORES.SESSIONS);
+    sesStore.clear();
+    snapshot.sessions.forEach((s) => sesStore.put(s));
+
+    const dtStore = tx.objectStore(STORES.DAILY_TASKS);
+    dtStore.clear();
+    snapshot.dailyTasks.forEach((t) => dtStore.put(t));
+
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => reject(tx.error);
+  });
+}
+
+export async function clearAllUserStores(): Promise<void> {
+  await idbClearAll();
+}
+
 export async function resetAllLocalData(): Promise<void> {
   await idbClearAll();
   localStorage.removeItem(LOCAL_SEEN_QUOTES_KEY);
+  localStorage.removeItem(LOCAL_TOMBSTONES_KEY);
 }

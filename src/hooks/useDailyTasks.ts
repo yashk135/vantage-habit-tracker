@@ -16,16 +16,24 @@ export function useDailyTasks(userId: string) {
     setLoading(true);
     try {
       const loaded = await getAllDailyTasks();
-      setTasks(loaded);
+      setTasks(
+        loaded.filter(
+          (t) => t.user_id === userId || t.user_id === 'local-challenger'
+        )
+      );
     } catch {
       setTasks([]);
     } finally {
       setLoading(false);
     }
+  }, [userId]);
+
+  const applySyncedTasks = useCallback((synced: DailyTask[]) => {
+    setTasks(synced);
   }, []);
 
   useEffect(() => {
-    reload();
+    void reload();
   }, [reload]);
 
   const tasksByDate = useMemo(() => {
@@ -42,6 +50,7 @@ export function useDailyTasks(userId: string) {
     async (date: string, title: string, tag = 'Focus') => {
       const trimmed = title.trim();
       if (!trimmed) return;
+      const now = new Date().toISOString();
       const task: DailyTask = {
         id: generateId(),
         user_id: userId,
@@ -49,7 +58,8 @@ export function useDailyTasks(userId: string) {
         title: trimmed,
         completed: false,
         tag,
-        created_at: new Date().toISOString(),
+        created_at: now,
+        updated_at: now,
       };
       setTasks((prev) => [...prev, task]);
       await saveDailyTask(task).catch(() => undefined);
@@ -61,7 +71,11 @@ export function useDailyTasks(userId: string) {
     async (id: string) => {
       const current = tasks.find((t) => t.id === id);
       if (!current) return;
-      const updated: DailyTask = { ...current, completed: !current.completed };
+      const updated: DailyTask = {
+        ...current,
+        completed: !current.completed,
+        updated_at: new Date().toISOString(),
+      };
       setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
       await saveDailyTask(updated).catch(() => undefined);
     },
@@ -74,17 +88,24 @@ export function useDailyTasks(userId: string) {
       if (!trimmed) return;
       const current = tasks.find((t) => t.id === id);
       if (!current) return;
-      const updated: DailyTask = { ...current, title: trimmed };
+      const updated: DailyTask = {
+        ...current,
+        title: trimmed,
+        updated_at: new Date().toISOString(),
+      };
       setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
       await saveDailyTask(updated).catch(() => undefined);
     },
     [tasks]
   );
 
-  const deleteTask = useCallback(async (id: string) => {
-    setTasks((prev) => prev.filter((t) => t.id !== id));
-    await deleteDailyTaskById(id).catch(() => undefined);
-  }, []);
+  const deleteTask = useCallback(
+    async (id: string) => {
+      setTasks((prev) => prev.filter((t) => t.id !== id));
+      await deleteDailyTaskById(id, userId).catch(() => undefined);
+    },
+    [userId]
+  );
 
   const copyFromPreviousDay = useCallback(
     async (targetDateISO: string) => {
@@ -115,6 +136,7 @@ export function useDailyTasks(userId: string) {
     tasks,
     tasksByDate,
     reload,
+    applySyncedTasks,
     addTask,
     toggleTask,
     renameTask,

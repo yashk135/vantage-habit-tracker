@@ -1,10 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   Check,
+  Cloud,
+  Copy,
   Database,
   Download,
   Flame,
   Keyboard,
+  KeyRound,
   LogOut,
   Palette,
   PictureInPicture2,
@@ -28,7 +31,13 @@ import type {
 } from '../../types';
 import { BUILTIN_QUOTES, CATEGORY_LABELS, getNextQuote } from '../../lib/quotes';
 import { exportAllDataJSON, generateId, resetAllLocalData } from '../../lib/storage';
-import { isSupabaseReady } from '../../lib/supabase';
+import {
+  clearRuntimeSupabaseConfig,
+  getSupabaseConfig,
+  saveRuntimeSupabaseConfig,
+} from '../../lib/supabase';
+import type { CloudSyncStatus } from '../../hooks/useCloudSync';
+import schemaSql from '../../../supabase/schema.sql?raw';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 
@@ -37,6 +46,7 @@ interface SettingsPageProps {
   settings: AppSettings;
   challenges: Challenge[];
   authMode: 'supabase' | 'local';
+  syncStatus?: CloudSyncStatus;
   onUpdateProfile: (patch: Partial<Profile>) => Promise<void>;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onUpdateWidget: (patch: Partial<AppSettings['widget']>) => void;
@@ -63,6 +73,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   settings,
   challenges,
   authMode,
+  syncStatus,
   onUpdateProfile,
   onUpdateSettings,
   onUpdateWidget,
@@ -79,6 +90,37 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [oath, setOath] = useState(profile.oath);
   const [isPublic, setIsPublic] = useState(profile.is_public);
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
+
+  const supabaseConfig = getSupabaseConfig();
+  const [showCloudConfig, setShowCloudConfig] = useState(false);
+  const [cloudUrl, setCloudUrl] = useState(supabaseConfig.url);
+  const [cloudKey, setCloudKey] = useState(supabaseConfig.anonKey);
+  const [cloudFeedback, setCloudFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+  const [schemaCopied, setSchemaCopied] = useState(false);
+
+  const copySqlSchema = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(schemaSql);
+      } else {
+        throw new Error('Clipboard API unavailable');
+      }
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = schemaSql;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      document.body.removeChild(ta);
+    }
+    setSchemaCopied(true);
+    setTimeout(() => setSchemaCopied(false), 2400);
+  };
 
   useEffect(() => {
     setDisplayName(profile.display_name);
@@ -781,16 +823,199 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
 
             <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-6 shadow-[var(--shadow-card)] space-y-4 flex-1 flex flex-col justify-between">
-              <div className="space-y-1">
-                <h3 className="text-base font-bold">Account</h3>
-                <div className="text-xs text-[var(--text-muted)]">
-                  {profile.email} ·{' '}
+              <div className="space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="text-base font-bold">Account & Cloud Sync</h3>
+                  {syncStatus?.isCloudActive ? (
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
+                        !syncStatus.online
+                          ? 'bg-[#B08949]/15 text-[#B08949]'
+                          : syncStatus.syncError
+                          ? 'bg-[#B4534A]/15 text-[#B4534A]'
+                          : 'bg-[#84A98C]/15 text-[#3F6B4B]'
+                      }`}
+                    >
+                      <span
+                        className={`w-1.5 h-1.5 rounded-full ${
+                          !syncStatus.online
+                            ? 'bg-[#B08949]'
+                            : syncStatus.syncError
+                            ? 'bg-[#B4534A]'
+                            : 'bg-[#3F6B4B]'
+                        } ${syncStatus.syncing ? 'animate-pulse' : ''}`}
+                      />
+                      {!syncStatus.online
+                        ? 'Offline (Queued)'
+                        : syncStatus.syncing
+                        ? 'Syncing...'
+                        : syncStatus.syncError
+                        ? 'Sync Needs Attention'
+                        : 'Cloud Synced'}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--bg-surface-muted)] text-[var(--text-muted)]">
+                      {supabaseConfig.configured
+                        ? 'Cloud Ready (Signed Out)'
+                        : 'Local-First Only'}
+                    </span>
+                  )}
+                </div>
+
+                <div className="text-xs text-[var(--text-muted)] flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span>{profile.email}</span>
+                  <span>·</span>
                   <span className="font-semibold text-[var(--text-ink)]">
-                    {authMode === 'supabase' && isSupabaseReady
-                      ? 'Supabase Cloud Sync'
+                    {authMode === 'supabase' && supabaseConfig.configured
+                      ? 'Supabase Multi-Device Sync'
                       : 'Local-First Storage'}
                   </span>
+                  {syncStatus?.lastSyncedAt && syncStatus.isCloudActive && (
+                    <>
+                      <span>·</span>
+                      <span className="font-mono-num">
+                        Last synced{' '}
+                        {new Date(syncStatus.lastSyncedAt).toLocaleTimeString([], {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                          second: '2-digit',
+                        })}
+                      </span>
+                    </>
+                  )}
                 </div>
+
+                {syncStatus?.syncError && (
+                  <div className="rounded-xl px-3.5 py-2.5 text-xs bg-[#B4534A]/10 text-[#B4534A] border border-[#B4534A]/20">
+                    {syncStatus.syncError}
+                  </div>
+                )}
+
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {syncStatus?.isCloudActive && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={syncStatus.syncing}
+                      onClick={() => void syncStatus.triggerSync(true)}
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${
+                          syncStatus.syncing ? 'animate-spin text-[var(--accent)]' : ''
+                        }`}
+                      />
+                      <span>{syncStatus.syncing ? 'Syncing...' : 'Sync Now'}</span>
+                    </Button>
+                  )}
+
+                  {!supabaseConfig.envLocked && (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        setShowCloudConfig((v) => !v);
+                        setCloudFeedback(null);
+                      }}
+                    >
+                      <KeyRound className="w-3.5 h-3.5 text-[var(--accent)]" />
+                      <span>
+                        {supabaseConfig.configured
+                          ? 'Cloud Project Keys'
+                          : 'Connect Supabase'}
+                      </span>
+                    </Button>
+                  )}
+
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => void copySqlSchema()}
+                  >
+                    {schemaCopied ? (
+                      <Check className="w-3.5 h-3.5 text-[var(--accent)]" />
+                    ) : (
+                      <Copy className="w-3.5 h-3.5" />
+                    )}
+                    <span>{schemaCopied ? 'SQL Copied!' : 'Copy SQL Schema'}</span>
+                  </Button>
+                </div>
+
+                {showCloudConfig && !supabaseConfig.envLocked && (
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const res = saveRuntimeSupabaseConfig(cloudUrl, cloudKey);
+                      if (!res.ok) {
+                        setCloudFeedback({
+                          type: 'err',
+                          text: res.error ?? 'Invalid configuration.',
+                        });
+                        return;
+                      }
+                      setCloudFeedback({
+                        type: 'ok',
+                        text:
+                          authMode === 'local'
+                            ? 'Connected! Click "Sign In to Sync" below to link your account.'
+                            : 'Updated Supabase configuration.',
+                      });
+                    }}
+                    className="rounded-xl border border-[var(--border-stone)] bg-[var(--bg-surface-muted)] p-3.5 space-y-2.5"
+                  >
+                    <Input
+                      label="Supabase Project URL"
+                      type="url"
+                      value={cloudUrl}
+                      onChange={(e) => setCloudUrl(e.target.value)}
+                      placeholder="https://your-project.supabase.co"
+                      required
+                    />
+                    <Input
+                      label="Supabase Anon Public Key"
+                      type="password"
+                      value={cloudKey}
+                      onChange={(e) => setCloudKey(e.target.value)}
+                      placeholder="eyJ..."
+                      required
+                    />
+                    {cloudFeedback && (
+                      <div
+                        className={`text-xs px-3 py-2 rounded-lg ${
+                          cloudFeedback.type === 'ok'
+                            ? 'bg-[#84A98C]/15 text-[#3F6B4B]'
+                            : 'bg-[#B4534A]/10 text-[#B4534A]'
+                        }`}
+                      >
+                        {cloudFeedback.text}
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between gap-2 pt-1">
+                      {supabaseConfig.configured ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            clearRuntimeSupabaseConfig();
+                            setCloudUrl('');
+                            setCloudKey('');
+                            setCloudFeedback({
+                              type: 'ok',
+                              text: 'Browser Supabase configuration removed.',
+                            });
+                          }}
+                          className="text-xs text-[#B4534A] hover:underline cursor-pointer"
+                        >
+                          Disconnect Cloud
+                        </button>
+                      ) : (
+                        <span />
+                      )}
+                      <Button variant="primary" size="sm" type="submit">
+                        <Cloud className="w-3.5 h-3.5" />
+                        <span>Save Keys</span>
+                      </Button>
+                    </div>
+                  </form>
+                )}
               </div>
 
               <div className="flex flex-wrap gap-2.5 pt-4 border-t border-[var(--border-stone)]">
@@ -808,7 +1033,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                 </Button>
                 <Button variant="secondary" size="sm" onClick={onSignOut}>
                   <LogOut className="w-3.5 h-3.5" />
-                  <span>Log Out</span>
+                  <span>
+                    {authMode === 'local' && supabaseConfig.configured
+                      ? 'Sign In to Cloud'
+                      : 'Log Out'}
+                  </span>
                 </Button>
               </div>
             </div>

@@ -65,6 +65,7 @@ export interface DailyLog {
   day_index: number; // 1-based day within challenge
   date: string; // YYYY-MM-DD
   completed: boolean;
+  updated_at?: string;
 }
 
 export interface DailyTask {
@@ -75,6 +76,7 @@ export interface DailyTask {
   completed: boolean;
   tag: string;
   created_at: string;
+  updated_at?: string;
 }
 
 export interface Challenge {
@@ -88,6 +90,7 @@ export interface Challenge {
   rest_weekdays: number[]; // 0=Sun..6=Sat
   status: 'active' | 'completed' | 'archived';
   created_at: string;
+  updated_at?: string;
   habits: Habit[];
 }
 

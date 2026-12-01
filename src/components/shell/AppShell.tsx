@@ -10,6 +10,7 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   PictureInPicture2,
+  RefreshCw,
   Settings,
   Table2,
   Timer,
@@ -30,6 +31,8 @@ interface AppShellProps {
   onToggleWidget: () => void;
   onTriggerQuote: () => void;
   onOpenPalette: () => void;
+  syncState?: 'synced' | 'syncing' | 'offline' | 'error' | 'local';
+  onSyncNow?: () => void;
   children: React.ReactNode;
 }
 
@@ -59,6 +62,8 @@ export const AppShell: React.FC<AppShellProps> = ({
   onToggleWidget,
   onTriggerQuote,
   onOpenPalette,
+  syncState = 'local',
+  onSyncNow,
   children,
 }) => {
   const [challengeMenuOpen, setChallengeMenuOpen] = useState<boolean>(
@@ -260,23 +265,58 @@ export const AppShell: React.FC<AppShellProps> = ({
             </button>
           </div>
 
-          <button
-            type="button"
-            onClick={() => handleTabClick('settings')}
-            className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/5 transition-colors cursor-pointer text-left"
-          >
-            <div className="w-8 h-8 rounded-full bg-[var(--bg-chrome-elevated)] border border-[var(--border-chrome)] flex items-center justify-center text-xs font-bold text-[#84A98C]">
-              {(profile.display_name || 'C').slice(0, 1).toUpperCase()}
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="text-xs font-semibold text-[var(--text-chrome)] truncate">
-                {profile.display_name}
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => handleTabClick('settings')}
+              className="flex-1 min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/5 transition-colors cursor-pointer text-left"
+            >
+              <div className="w-8 h-8 rounded-full bg-[var(--bg-chrome-elevated)] border border-[var(--border-chrome)] flex items-center justify-center text-xs font-bold text-[#84A98C] shrink-0">
+                {(profile.display_name || 'C').slice(0, 1).toUpperCase()}
               </div>
-              <div className="text-[11px] font-mono-num text-[var(--text-chrome-muted)] truncate">
-                @{profile.handle}
+              <div className="min-w-0 flex-1">
+                <div className="text-xs font-semibold text-[var(--text-chrome)] truncate">
+                  {profile.display_name}
+                </div>
+                <div className="flex items-center gap-1.5 text-[11px] font-mono-num text-[var(--text-chrome-muted)] truncate">
+                  <span
+                    className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+                      syncState === 'synced' || syncState === 'syncing'
+                        ? 'bg-[#84A98C]'
+                        : syncState === 'offline'
+                        ? 'bg-[#B08949]'
+                        : syncState === 'error'
+                        ? 'bg-[#B4534A]'
+                        : 'bg-[#71717A]'
+                    } ${syncState === 'syncing' ? 'animate-pulse' : ''}`}
+                  />
+                  <span className="truncate">
+                    {syncState === 'synced'
+                      ? 'Cloud Synced'
+                      : syncState === 'syncing'
+                      ? 'Syncing...'
+                      : syncState === 'offline'
+                      ? 'Offline'
+                      : syncState === 'error'
+                      ? 'Sync Error'
+                      : `@${profile.handle}`}
+                  </span>
+                </div>
               </div>
-            </div>
-          </button>
+            </button>
+            {syncState !== 'local' && onSyncNow && (
+              <button
+                type="button"
+                onClick={onSyncNow}
+                title="Sync Now"
+                className="p-2 rounded-xl text-[var(--text-chrome-muted)] hover:text-[var(--text-chrome)] hover:bg-white/5 transition-colors cursor-pointer shrink-0"
+              >
+                <RefreshCw
+                  className={`w-3.5 h-3.5 ${syncState === 'syncing' ? 'animate-spin text-[#84A98C]' : ''}`}
+                />
+              </button>
+            )}
+          </div>
         </div>
       </aside>
 
