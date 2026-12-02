@@ -1,5 +1,5 @@
-import React, { useMemo, useRef } from 'react';
-import { Check, Lock, Trash2 } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Calendar, Check, Lock, Search, Trash2 } from 'lucide-react';
 import type {
   CategoryName,
   Challenge,
@@ -50,8 +50,19 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
   onRemoveHabit,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const [habitFilter, setHabitFilter] = useState('');
 
   const completedSet = useMemo(() => buildCompletedSet(logs), [logs]);
+
+  const filteredHabitStats = useMemo(() => {
+    const q = habitFilter.trim().toLowerCase();
+    if (!q) return habitStats;
+    return habitStats.filter(
+      (s) =>
+        s.habit.name.toLowerCase().includes(q) ||
+        s.habit.category.toLowerCase().includes(q)
+    );
+  }, [habitStats, habitFilter]);
 
   // Group month+year runs across columns cleanly
   const monthSpans = useMemo(() => {
@@ -67,33 +78,82 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
     return spans;
   }, [days]);
 
+  const jumpToDay = (dayIndex: number, smooth = true) => {
+    if (!scrollRef.current) return;
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    const colWidth = isMobile ? 38 : 40;
+    const targetLeft = Math.max(0, (dayIndex - (isMobile ? 2 : 3)) * colWidth);
+    scrollRef.current.scrollTo({
+      left: targetLeft,
+      behavior: smooth ? 'smooth' : 'auto',
+    });
+  };
+
   const jumpToWeek = (weekNumber: number) => {
     if (!scrollRef.current) return;
-    const colOffset = (weekNumber - 1) * 7 * 40;
+    const isMobile = typeof window !== 'undefined' && window.innerWidth < 768;
+    const colWidth = isMobile ? 38 : 40;
+    const colOffset = (weekNumber - 1) * 7 * colWidth;
     scrollRef.current.scrollTo({ left: colOffset, behavior: 'smooth' });
   };
 
+  // On mobile viewports, automatically focus Today's checkboxes instead of stale Day 1
+  useEffect(() => {
+    if (typeof window !== 'undefined' && window.innerWidth < 768) {
+      const id = window.setTimeout(() => jumpToDay(activeDayIndex, false), 60);
+      return () => window.clearTimeout(id);
+    }
+  }, [challenge.id, activeDayIndex]);
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-3 sm:space-y-4">
       {/* Per-Week Donut Rings Strip */}
       <WeekDonutStrip weeks={weeks} onJumpToWeek={jumpToWeek} />
 
       {/* Spreadsheet Matrix Card */}
       <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] shadow-[var(--shadow-card)] overflow-hidden">
-        <div ref={scrollRef} className="overflow-x-auto">
+        {/* Mobile Quick Jump & Anti-Doomscroll Habit Filter Strip */}
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-[var(--border-stone)] bg-[var(--bg-surface-muted)] md:hidden">
+          <button
+            type="button"
+            onClick={() => jumpToDay(activeDayIndex)}
+            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[var(--accent-soft)] text-[var(--accent-text)] font-mono-num text-[11px] font-semibold cursor-pointer"
+          >
+            <Calendar className="w-3 h-3" />
+            <span>Today (D{activeDayIndex})</span>
+          </button>
+
+          {challenge.habits.length > 5 && (
+            <div className="relative flex-1 max-w-[175px]">
+              <Search className="w-3 h-3 text-[var(--text-subtle)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={habitFilter}
+                onChange={(e) => setHabitFilter(e.target.value)}
+                placeholder="Filter habits..."
+                className="w-full pl-7 pr-2 py-1 text-[11px] rounded-lg bg-[var(--bg-surface)] border border-[var(--border-stone)] focus:outline-none focus:border-[var(--accent)]"
+              />
+            </div>
+          )}
+        </div>
+
+        <div
+          ref={scrollRef}
+          className="overflow-auto max-h-[54vh] md:max-h-none"
+        >
           <table className="border-collapse w-max min-w-full text-xs">
-            <thead>
+            <thead className="sticky top-0 z-20 bg-[var(--bg-surface)]">
               {/* Row 1: Month & Year Headers */}
               <tr className="border-b border-[var(--border-stone)] bg-[var(--bg-surface-muted)]">
                 <th
                   rowSpan={4}
-                  className="sticky left-0 z-20 bg-[var(--bg-surface-muted)] border-r border-[var(--border-stone)] px-4 py-3 text-left min-w-[210px] align-bottom"
+                  className="sticky left-0 z-30 bg-[var(--bg-surface-muted)] border-r border-[var(--border-stone)] px-2.5 py-2 md:px-4 md:py-3 text-left min-w-[132px] max-w-[132px] md:min-w-[210px] md:max-w-none align-bottom"
                 >
-                  <div className="font-mono-num text-[10px] uppercase tracking-widest text-[var(--text-muted)]">
+                  <div className="font-mono-num text-[9px] md:text-[10px] uppercase tracking-widest text-[var(--text-muted)]">
                     Daily Protocol
                   </div>
-                  <div className="text-sm font-semibold text-[var(--text-ink)] mt-0.5">
-                    Habits ({challenge.habits.length})
+                  <div className="text-xs md:text-sm font-semibold text-[var(--text-ink)] mt-0.5">
+                    Habits ({filteredHabitStats.length})
                   </div>
                 </th>
 
@@ -101,16 +161,16 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                   <th
                     key={`${m.label}-${idx}`}
                     colSpan={m.count}
-                    className="border-r border-[var(--border-stone)] px-2 py-1.5 text-left font-mono-num text-[10px] uppercase tracking-widest text-[var(--text-muted)]"
+                    className="border-r border-[var(--border-stone)] px-2 py-1 md:py-1.5 text-left font-mono-num text-[10px] uppercase tracking-widest text-[var(--text-muted)]"
                   >
                     {m.label}
                   </th>
                 ))}
 
-                {/* Sticky Right Summary Columns */}
+                {/* Sticky Right Summary Columns (Hidden on small mobile screens so checkboxes remain visible) */}
                 <th
                   rowSpan={4}
-                  className="sticky right-0 z-20 bg-[var(--bg-surface-muted)] border-l border-[var(--border-stone)] px-4 py-3 text-left min-w-[170px] align-bottom"
+                  className="hidden md:table-cell sticky right-0 z-30 bg-[var(--bg-surface-muted)] border-l border-[var(--border-stone)] px-4 py-3 text-left min-w-[170px] align-bottom"
                 >
                   <div className="font-mono-num text-[10px] uppercase tracking-widest text-[var(--text-muted)]">
                     Analytics
@@ -122,12 +182,12 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
               </tr>
 
               {/* Row 2: Week Blocks */}
-              <tr className="border-b border-[var(--border-stone)]">
+              <tr className="border-b border-[var(--border-stone)] bg-[var(--bg-surface)]">
                 {weeks.map((w) => (
                   <th
                     key={w.week_number}
                     colSpan={w.days.length}
-                    className={`border-r border-[var(--border-stone)] px-2 py-1.5 text-center font-mono-num text-[10px] font-semibold tracking-wider uppercase ${
+                    className={`border-r border-[var(--border-stone)] px-2 py-1 md:py-1.5 text-center font-mono-num text-[10px] font-semibold tracking-wider uppercase ${
                       WEEK_BAND_COLORS[w.color_token]
                     }`}
                   >
@@ -141,7 +201,7 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                 {days.map((d) => (
                   <th
                     key={`dn-${d.day_index}`}
-                    className={`w-10 min-w-[40px] border-r border-[var(--border-stone)] py-1 text-center font-mono-num text-[10px] ${
+                    className={`w-[38px] min-w-[38px] md:w-10 md:min-w-[40px] border-r border-[var(--border-stone)] py-1 text-center font-mono-num text-[10px] ${
                       d.day_index === activeDayIndex
                         ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-bold'
                         : 'text-[var(--text-subtle)] font-normal'
@@ -158,7 +218,7 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                   <th
                     key={`dt-${d.day_index}`}
                     title={d.date}
-                    className={`w-10 min-w-[40px] border-r border-[var(--border-stone)] py-1.5 text-center leading-tight ${
+                    className={`w-[38px] min-w-[38px] md:w-10 md:min-w-[40px] border-r border-[var(--border-stone)] py-1 md:py-1.5 text-center leading-tight ${
                       d.day_index === activeDayIndex
                         ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
                         : d.is_rest_day
@@ -178,7 +238,7 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
             </thead>
 
             <tbody>
-              {habitStats.map((stat) => {
+              {filteredHabitStats.map((stat) => {
                 const h = stat.habit;
                 return (
                   <tr
@@ -186,13 +246,27 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                     className="border-b border-[var(--border-stone)] hover:bg-[var(--bg-surface-muted)]/60 transition-colors group"
                   >
                     {/* Sticky Left Habit Title */}
-                    <td className="sticky left-0 z-10 bg-[var(--bg-surface)] group-hover:bg-[var(--bg-surface-muted)] border-r border-[var(--border-stone)] px-4 py-2.5">
-                      <div className="flex items-center justify-between gap-2">
+                    <td className="sticky left-0 z-10 bg-[var(--bg-surface)] group-hover:bg-[var(--bg-surface-muted)] border-r border-[var(--border-stone)] px-2.5 py-2 md:px-4 md:py-2.5 max-w-[132px] md:max-w-none">
+                      <div className="flex items-start md:items-center justify-between gap-1 md:gap-2">
                         <div className="min-w-0">
-                          <div className="font-medium text-[var(--text-ink)] truncate max-w-[160px]" title={h.name}>
+                          <div
+                            className="font-medium text-[11px] md:text-xs leading-snug text-[var(--text-ink)] line-clamp-2 md:line-clamp-none md:truncate md:max-w-[160px]"
+                            title={h.name}
+                          >
                             {h.name}
                           </div>
-                          <div className="font-mono-num text-[10px] text-[var(--text-subtle)]">
+                          {/* Mobile inline compact metrics (since Analytics column is hidden on < md) */}
+                          <div className="md:hidden font-mono-num text-[9px] text-[var(--text-subtle)] mt-0.5 flex items-center gap-1 whitespace-nowrap">
+                            <span className="truncate max-w-[54px]">{h.category}</span>
+                            <span>·</span>
+                            <span className="text-[var(--accent-text)] font-semibold">
+                              {stat.completion_pct}%
+                            </span>
+                            <span>·</span>
+                            <span>{stat.longest_streak}d</span>
+                          </div>
+                          {/* Desktop original subtitle */}
+                          <div className="hidden md:block font-mono-num text-[10px] text-[var(--text-subtle)]">
                             {h.category} · Goal {h.target_goal}d
                           </div>
                         </div>
@@ -200,10 +274,10 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                           <button
                             type="button"
                             onClick={() => onRemoveHabit(h.id)}
-                            className="opacity-0 group-hover:opacity-100 p-1 rounded text-[var(--text-subtle)] hover:text-[var(--danger)] transition-opacity cursor-pointer"
+                            className="opacity-70 md:opacity-0 md:group-hover:opacity-100 p-0.5 md:p-1 rounded text-[var(--text-subtle)] hover:text-[var(--danger)] transition-opacity cursor-pointer shrink-0"
                             title="Delete habit"
                           >
-                            <Trash2 className="w-3.5 h-3.5" />
+                            <Trash2 className="w-3 h-3 md:w-3.5 md:h-3.5" />
                           </button>
                         )}
                       </div>
@@ -254,8 +328,8 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                       );
                     })}
 
-                    {/* Sticky Right Progress + Streak Summary */}
-                    <td className="sticky right-0 z-10 bg-[var(--bg-surface)] group-hover:bg-[var(--bg-surface-muted)] border-l border-[var(--border-stone)] px-4 py-2">
+                    {/* Sticky Right Progress + Streak Summary (Desktop >= md) */}
+                    <td className="hidden md:table-cell sticky right-0 z-10 bg-[var(--bg-surface)] group-hover:bg-[var(--bg-surface-muted)] border-l border-[var(--border-stone)] px-4 py-2">
                       <div className="flex items-center justify-between gap-2 font-mono-num text-[11px]">
                         <span className="font-semibold text-[var(--text-ink)]">
                           {stat.completed_count}/{stat.goal}
@@ -280,7 +354,7 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
 
               {/* Footer Row: Per-Day Completion % */}
               <tr className="bg-[var(--bg-surface-muted)] border-t border-[var(--border-stone-strong)] font-mono-num text-[10px]">
-                <td className="sticky left-0 z-10 bg-[var(--bg-surface-muted)] border-r border-[var(--border-stone)] px-4 py-2.5 font-semibold text-[var(--text-muted)] uppercase">
+                <td className="sticky left-0 z-10 bg-[var(--bg-surface-muted)] border-r border-[var(--border-stone)] px-2.5 md:px-4 py-2 md:py-2.5 font-semibold text-[var(--text-muted)] uppercase">
                   Daily Score
                 </td>
                 {days.map((d) => (
@@ -297,7 +371,7 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                     {d.is_future ? '—' : `${d.completion_pct}%`}
                   </td>
                 ))}
-                <td className="sticky right-0 z-10 bg-[var(--bg-surface-muted)] border-l border-[var(--border-stone)] px-4 py-2 text-[var(--text-muted)]">
+                <td className="hidden md:table-cell sticky right-0 z-10 bg-[var(--bg-surface-muted)] border-l border-[var(--border-stone)] px-4 py-2 text-[var(--text-muted)]">
                   Target ≥ {challenge.win_threshold}%
                 </td>
               </tr>
@@ -310,7 +384,7 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
       <HabitQuickAdd
         totalDays={challenge.total_days}
         onAddHabit={onAddHabit}
-        placeholder="Add another habit to this challenge matrix..."
+        placeholder="Add habit to this challenge..."
       />
     </div>
   );

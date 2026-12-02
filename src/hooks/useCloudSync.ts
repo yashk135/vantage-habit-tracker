@@ -6,6 +6,11 @@ import {
   syncWorkspaceWithCloud,
   type SyncWorkspaceResult,
 } from '../lib/sync';
+import {
+  getLastLocalCloudWriteAt,
+  hasPendingCloudWrites,
+  markLocalCloudWrite,
+} from '../lib/syncCoordinator';
 
 export interface CloudSyncStatus {
   syncing: boolean;
@@ -69,6 +74,7 @@ export function useCloudSync({
   const lastSyncRunRef = useRef(0);
   const lastPushStampRef = useRef(0);
   const initialSyncedUserRef = useRef<string | null>(null);
+  const abortRetryTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const triggerSync = useCallback(
     async (force = false) => {
@@ -92,8 +98,19 @@ export function useCloudSync({
           authMetaRef.current
         );
         if (result) {
+          if (result.abortedConcurrentEdit) {
+            if (abortRetryTimerRef.current) {
+              clearTimeout(abortRetryTimerRef.current);
+            }
+            abortRetryTimerRef.current = setTimeout(() => {
+              abortRetryTimerRef.current = null;
+              void triggerSync(true);
+            }, 900);
+            return;
+          }
           if (result.pushedCount > 0) {
             lastPushStampRef.current = Date.now();
+            markLocalCloudWrite();
           }
           setLastSyncedAt(result.pulledAt);
           if (result.syncedSettings) {
@@ -175,11 +192,25 @@ export function useCloudSync({
   useEffect(() => {
     if (!isCloudActive) return;
     return subscribeToCloudChanges(userId, () => {
-      // Skip immediate echo from our own push
-      if (Date.now() - lastPushStampRef.current < 1500) return;
+      // Skip immediate echo from our own sync push or optimistic checkbox/task write
+      const latestLocalWrite = Math.max(
+        lastPushStampRef.current,
+        getLastLocalCloudWriteAt()
+      );
+      if (hasPendingCloudWrites() || Date.now() - latestLocalWrite < 2500) {
+        return;
+      }
       void triggerSync(true);
     });
   }, [isCloudActive, userId, triggerSync]);
+
+  useEffect(() => {
+    return () => {
+      if (abortRetryTimerRef.current) {
+        clearTimeout(abortRetryTimerRef.current);
+      }
+    };
+  }, []);
 
   return {
     syncing,

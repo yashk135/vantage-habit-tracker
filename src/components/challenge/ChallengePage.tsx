@@ -90,24 +90,24 @@ export const ChallengePage: React.FC<ChallengePageProps> = ({
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4 sm:space-y-5">
       {/* Top Bar */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div>
-          <div className="flex flex-wrap items-center gap-2 font-mono-num text-xs text-[var(--text-muted)]">
+      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 sm:gap-4">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2 font-mono-num text-[11px] sm:text-xs text-[var(--text-muted)]">
             <span>{activeChallenge.total_days} Days</span>
             <span>·</span>
             <span>Started {activeChallenge.start_date}</span>
           </div>
-          <div className="flex flex-wrap items-center gap-3 mt-1">
-            <h1 className="font-display text-3xl sm:text-4xl font-bold">
+          <div className="flex flex-wrap items-center gap-2 sm:gap-3 mt-1">
+            <h1 className="font-display text-2xl sm:text-3xl md:text-4xl font-bold leading-tight">
               {activeChallenge.name}
             </h1>
             {challenges.length > 1 && (
               <select
                 value={activeChallenge.id}
                 onChange={(e) => onSelectChallenge(e.target.value)}
-                className="px-2.5 py-1 text-xs rounded-lg bg-[var(--bg-surface)] border border-[var(--border-stone)]"
+                className="w-full sm:w-auto max-w-full px-2.5 py-1.5 text-xs rounded-lg bg-[var(--bg-surface)] border border-[var(--border-stone)]"
               >
                 {challenges.map((c) => (
                   <option key={c.id} value={c.id}>

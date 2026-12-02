@@ -61,15 +61,18 @@ export const FloatingWidget: React.FC<FloatingWidgetProps> = ({
 
   if (!config.visible) return null;
 
-  // Default centered cleanly at bottom of workspace (Wispr Flow style) so left sidebar & right buttons stay clear
+  // Default centered cleanly at bottom of workspace (Wispr Flow style) so left sidebar, bottom mobile bar & right buttons stay clear
+  const isMobileViewport = viewport.w < 768;
+  const effectiveWidth = Math.min(config.width, Math.max(200, viewport.w - 16));
+  const bottomSafeGap = isMobileViewport ? 72 : 16;
   const resolvedX =
     config.x >= 0
-      ? Math.max(8, Math.min(config.x, Math.max(8, viewport.w - config.width - 12)))
-      : Math.max(8, Math.round((viewport.w - config.width) / 2));
+      ? Math.max(8, Math.min(config.x, Math.max(8, viewport.w - effectiveWidth - 12)))
+      : Math.max(8, Math.round((viewport.w - effectiveWidth) / 2));
   const resolvedY =
     config.y >= 0
-      ? Math.max(8, Math.min(config.y, Math.max(8, viewport.h - config.height - 12)))
-      : Math.max(8, viewport.h - config.height - 16);
+      ? Math.max(8, Math.min(config.y, Math.max(8, viewport.h - config.height - bottomSafeGap)))
+      : Math.max(8, viewport.h - config.height - bottomSafeGap);
 
   const startPointer = (e: React.PointerEvent, type: 'move' | 'resize') => {
     e.preventDefault();
@@ -169,12 +172,57 @@ export const FloatingWidget: React.FC<FloatingWidgetProps> = ({
 
   const compact = config.height < 138;
 
+  // Compact docked 1-row bar on mobile (< 768px) so it never covers forms or cards mid-screen
+  if (isMobileViewport) {
+    return (
+      <div
+        style={{ opacity: config.opacity, bottom: 'calc(env(safe-area-inset-bottom) + 12px)' }}
+        className="fixed left-3 right-3 z-20 h-11 rounded-xl bg-[#111113]/95 text-[#FAF9F7] border border-white/12 shadow-[var(--shadow-float)] px-2.5 flex items-center justify-between gap-2 backdrop-blur-md"
+      >
+        <div className="font-mono-num text-[10px] uppercase tracking-wider text-[#84A98C] shrink-0">
+          {totalDays > 0 ? `D${dayIndex}` : 'DAY'} · {todayPct}%
+        </div>
+
+        <button
+          type="button"
+          onClick={() => void onQuickCheck()}
+          disabled={!nextHabitName}
+          className="flex-1 min-w-0 inline-flex items-center justify-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#84A98C] text-[#111113] text-[11px] font-semibold hover:opacity-90 disabled:opacity-45 transition-opacity cursor-pointer"
+        >
+          <Check className="w-3 h-3 stroke-[2.5] shrink-0" />
+          <span className="truncate">
+            {nextHabitName ? nextHabitName : 'All habits done'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenTimer}
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/10 text-[10px] font-mono-num text-[#FAF9F7] cursor-pointer shrink-0"
+          title="Open Timer"
+        >
+          <TimerIcon className="w-3 h-3 text-[#84A98C]" />
+          {timerActive && <span>{formatClock(timerRemainingSeconds)}</span>}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => onUpdateConfig({ visible: false })}
+          title="Hide widget"
+          className="p-1 rounded-md text-[#A1A1AA] hover:text-white cursor-pointer shrink-0"
+        >
+          <X className="w-3.5 h-3.5" />
+        </button>
+      </div>
+    );
+  }
+
   return (
     <div
       style={{
         left: `${resolvedX}px`,
         top: `${resolvedY}px`,
-        width: `${config.width}px`,
+        width: `${effectiveWidth}px`,
         height: `${config.height}px`,
         opacity: config.opacity,
       }}

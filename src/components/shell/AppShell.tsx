@@ -391,8 +391,8 @@ export const AppShell: React.FC<AppShellProps> = ({
 
         <main className="flex-1">
           <div
-            className={`max-w-[1440px] mx-auto px-4 sm:px-8 pt-6 sm:pt-8 ${
-              widgetVisible ? 'pb-44' : 'pb-10'
+            className={`max-w-[1440px] mx-auto px-3.5 sm:px-8 pt-4 sm:pt-8 ${
+              widgetVisible ? 'pb-24 md:pb-44' : 'pb-10'
             }`}
           >
             {children}

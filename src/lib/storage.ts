@@ -8,6 +8,20 @@ import type {
   Profile,
 } from '../types';
 import { getSupabaseClient } from './supabase';
+import {
+  bumpLocalMutationEpoch,
+  enqueueCloudWrite,
+  markLocalCloudWrite,
+} from './syncCoordinator';
+
+let lastMonotonicMs = 0;
+
+/** Generate strictly increasing ISO timestamps so rapid taps never tie on updated_at. */
+export function nextMonotonicIso(): string {
+  const now = Date.now();
+  lastMonotonicMs = now > lastMonotonicMs ? now : lastMonotonicMs + 1;
+  return new Date(lastMonotonicMs).toISOString();
+}
 
 // ─── Safe UUID Generator (Works over both HTTPS/localhost & plain HTTP LAN) ──
 
@@ -317,25 +331,29 @@ export async function getProfile(userId?: string): Promise<Profile> {
 }
 
 export async function saveProfile(profile: Profile): Promise<void> {
+  bumpLocalMutationEpoch();
+  markLocalCloudWrite();
   await idbPut(STORES.PROFILE, profile);
 
   const supabase = getSupabaseClient();
   if (supabase && profile.id !== 'local-challenger') {
-    try {
-      await supabase.from('profiles').upsert({
-        id: profile.id,
-        email: profile.email,
-        display_name: profile.display_name,
-        handle: profile.handle,
-        avatar_url: profile.avatar_url ?? '',
-        bio: profile.bio,
-        oath: profile.oath,
-        is_public: profile.is_public,
-        updated_at: new Date().toISOString(),
-      });
-    } catch {
-      // Ignore sync failures offline; local copy is canonical until online
-    }
+    await enqueueCloudWrite(`profile:${profile.id}`, async () => {
+      try {
+        await supabase.from('profiles').upsert({
+          id: profile.id,
+          email: profile.email,
+          display_name: profile.display_name,
+          handle: profile.handle,
+          avatar_url: profile.avatar_url ?? '',
+          bio: profile.bio,
+          oath: profile.oath,
+          is_public: profile.is_public,
+          updated_at: nextMonotonicIso(),
+        });
+      } catch {
+        // Ignore sync failures offline; local copy is canonical until online
+      }
+    });
   }
 }
 
@@ -347,43 +365,47 @@ export async function getAllChallenges(): Promise<Challenge[]> {
 }
 
 export async function saveChallenge(challenge: Challenge): Promise<void> {
-  const updatedAt = challenge.updated_at ?? new Date().toISOString();
+  bumpLocalMutationEpoch();
+  markLocalCloudWrite();
+  const updatedAt = challenge.updated_at ?? nextMonotonicIso();
   const stamped: Challenge = { ...challenge, updated_at: updatedAt };
   await idbPut(STORES.CHALLENGES, stamped);
 
   const supabase = getSupabaseClient();
   if (supabase && challenge.user_id !== 'local-challenger') {
-    try {
-      await supabase.from('challenges').upsert({
-        id: challenge.id,
-        user_id: challenge.user_id,
-        title: challenge.name,
-        total_days: challenge.total_days,
-        start_date: challenge.start_date,
-        win_threshold: challenge.win_threshold,
-        strict_mode: challenge.strict_mode,
-        rest_weekdays: challenge.rest_weekdays,
-        status: challenge.status,
-        created_at: challenge.created_at,
-        updated_at: updatedAt,
-      });
-      if (challenge.habits.length > 0) {
-        await supabase.from('habits').upsert(
-          challenge.habits.map((h) => ({
-            id: h.id,
-            challenge_id: challenge.id,
-            user_id: challenge.user_id,
-            name: h.name,
-            category: h.category,
-            target_goal: h.target_goal,
-            exempt_rest_days: h.exempt_rest_days,
-            sort_order: h.sort_order,
-          }))
-        );
+    await enqueueCloudWrite(`challenge:${challenge.id}`, async () => {
+      try {
+        await supabase.from('challenges').upsert({
+          id: challenge.id,
+          user_id: challenge.user_id,
+          title: challenge.name,
+          total_days: challenge.total_days,
+          start_date: challenge.start_date,
+          win_threshold: challenge.win_threshold,
+          strict_mode: challenge.strict_mode,
+          rest_weekdays: challenge.rest_weekdays,
+          status: challenge.status,
+          created_at: challenge.created_at,
+          updated_at: updatedAt,
+        });
+        if (challenge.habits.length > 0) {
+          await supabase.from('habits').upsert(
+            challenge.habits.map((h) => ({
+              id: h.id,
+              challenge_id: challenge.id,
+              user_id: challenge.user_id,
+              name: h.name,
+              category: h.category,
+              target_goal: h.target_goal,
+              exempt_rest_days: h.exempt_rest_days,
+              sort_order: h.sort_order,
+            }))
+          );
+        }
+      } catch {
+        // Local saved safely
       }
-    } catch {
-      // Local saved safely
-    }
+    });
   }
 }
 
@@ -391,6 +413,8 @@ export async function deleteChallengeById(
   challengeId: string,
   userId?: string
 ): Promise<void> {
+  bumpLocalMutationEpoch();
+  markLocalCloudWrite();
   await idbDelete(STORES.CHALLENGES, challengeId);
   const logs = await getLogsByChallenge(challengeId);
   for (const l of logs) {
@@ -409,17 +433,19 @@ export async function deleteChallengeById(
   if (!userId || userId !== 'local-challenger') {
     const supabase = getSupabaseClient();
     if (supabase) {
-      try {
-        const { error } = await supabase
-          .from('challenges')
-          .delete()
-          .eq('id', challengeId);
-        if (error) {
+      await enqueueCloudWrite(`challenge:${challengeId}`, async () => {
+        try {
+          const { error } = await supabase
+            .from('challenges')
+            .delete()
+            .eq('id', challengeId);
+          if (error) {
+            recordDeletionTombstone('challenges', challengeId);
+          }
+        } catch {
           recordDeletionTombstone('challenges', challengeId);
         }
-      } catch {
-        recordDeletionTombstone('challenges', challengeId);
-      }
+      });
     } else if (userId) {
       recordDeletionTombstone('challenges', challengeId);
     }
@@ -431,6 +457,8 @@ export async function deleteHabitCloudAndLogs(
   challengeId: string,
   userId: string
 ): Promise<void> {
+  bumpLocalMutationEpoch();
+  markLocalCloudWrite();
   const logs = await getLogsByChallenge(challengeId);
   for (const l of logs) {
     if (l.habit_id === habitId) {
@@ -446,17 +474,19 @@ export async function deleteHabitCloudAndLogs(
   if (userId !== 'local-challenger') {
     const supabase = getSupabaseClient();
     if (supabase) {
-      try {
-        const { error } = await supabase
-          .from('habits')
-          .delete()
-          .eq('id', habitId);
-        if (error) {
+      await enqueueCloudWrite(`habit:${habitId}`, async () => {
+        try {
+          const { error } = await supabase
+            .from('habits')
+            .delete()
+            .eq('id', habitId);
+          if (error) {
+            recordDeletionTombstone('habits', habitId);
+          }
+        } catch {
           recordDeletionTombstone('habits', habitId);
         }
-      } catch {
-        recordDeletionTombstone('habits', habitId);
-      }
+      });
     } else {
       recordDeletionTombstone('habits', habitId);
     }
@@ -484,7 +514,9 @@ export async function upsertDailyLog(
   log: DailyLog,
   userId: string
 ): Promise<void> {
-  const updatedAt = log.updated_at ?? new Date().toISOString();
+  bumpLocalMutationEpoch();
+  markLocalCloudWrite();
+  const updatedAt = log.updated_at ?? nextMonotonicIso();
   const canonical: DailyLog = {
     ...log,
     id: `${log.habit_id}_${log.day_index}`,
@@ -494,22 +526,24 @@ export async function upsertDailyLog(
 
   const supabase = getSupabaseClient();
   if (supabase && userId !== 'local-challenger') {
-    try {
-      await supabase.from('daily_logs').upsert(
-        {
-          challenge_id: canonical.challenge_id,
-          habit_id: canonical.habit_id,
-          user_id: userId,
-          day_index: canonical.day_index,
-          date_str: canonical.date,
-          completed: canonical.completed,
-          updated_at: updatedAt,
-        },
-        { onConflict: 'habit_id,day_index' }
-      );
-    } catch {
-      // Saved locally
-    }
+    await enqueueCloudWrite(`log:${canonical.id}`, async () => {
+      try {
+        await supabase.from('daily_logs').upsert(
+          {
+            challenge_id: canonical.challenge_id,
+            habit_id: canonical.habit_id,
+            user_id: userId,
+            day_index: canonical.day_index,
+            date_str: canonical.date,
+            completed: canonical.completed,
+            updated_at: updatedAt,
+          },
+          { onConflict: 'habit_id,day_index' }
+        );
+      } catch {
+        // Saved locally
+      }
+    });
   }
 }
 
@@ -521,36 +555,40 @@ export async function getFocusSessions(): Promise<FocusSession[]> {
 }
 
 export async function saveFocusSession(session: FocusSession): Promise<void> {
+  bumpLocalMutationEpoch();
+  markLocalCloudWrite();
   await idbPut(STORES.SESSIONS, session);
 
   const supabase = getSupabaseClient();
   if (supabase && session.user_id !== 'local-challenger') {
-    try {
-      const payload = {
-        id: session.id,
-        user_id: session.user_id,
-        challenge_id: session.challenge_id ?? null,
-        habit_id: session.habit_id ?? null,
-        habit_name: session.habit_name ?? null,
-        mode: session.mode,
-        target_seconds: session.target_seconds,
-        actual_seconds: session.actual_seconds,
-        overtime_seconds: session.overtime_seconds,
-        status: session.status,
-        started_at: session.created_at,
-        ended_at: session.created_at,
-      };
-      const { error } = await supabase.from('focus_sessions').upsert(payload);
-      if (error?.code === '23503') {
-        await supabase.from('focus_sessions').upsert({
-          ...payload,
-          challenge_id: null,
-          habit_id: null,
-        });
+    await enqueueCloudWrite(`session:${session.id}`, async () => {
+      try {
+        const payload = {
+          id: session.id,
+          user_id: session.user_id,
+          challenge_id: session.challenge_id ?? null,
+          habit_id: session.habit_id ?? null,
+          habit_name: session.habit_name ?? null,
+          mode: session.mode,
+          target_seconds: session.target_seconds,
+          actual_seconds: session.actual_seconds,
+          overtime_seconds: session.overtime_seconds,
+          status: session.status,
+          started_at: session.created_at,
+          ended_at: session.created_at,
+        };
+        const { error } = await supabase.from('focus_sessions').upsert(payload);
+        if (error?.code === '23503') {
+          await supabase.from('focus_sessions').upsert({
+            ...payload,
+            challenge_id: null,
+            habit_id: null,
+          });
+        }
+      } catch {
+        // Saved locally
       }
-    } catch {
-      // Saved locally
-    }
+    });
   }
 }
 
@@ -562,27 +600,31 @@ export async function getAllDailyTasks(): Promise<DailyTask[]> {
 }
 
 export async function saveDailyTask(task: DailyTask): Promise<void> {
+  bumpLocalMutationEpoch();
+  markLocalCloudWrite();
   const stamped: DailyTask = {
     ...task,
-    updated_at: task.updated_at ?? new Date().toISOString(),
+    updated_at: task.updated_at ?? nextMonotonicIso(),
   };
   await idbPut(STORES.DAILY_TASKS, stamped);
 
   const supabase = getSupabaseClient();
   if (supabase && task.user_id !== 'local-challenger') {
-    try {
-      await supabase.from('daily_tasks').upsert({
-        id: task.id,
-        user_id: task.user_id,
-        task_date: task.date,
-        title: task.title,
-        completed: task.completed,
-        tag: task.tag,
-        created_at: task.created_at,
-      });
-    } catch {
-      // Saved locally
-    }
+    await enqueueCloudWrite(`task:${stamped.id}`, async () => {
+      try {
+        await supabase.from('daily_tasks').upsert({
+          id: task.id,
+          user_id: task.user_id,
+          task_date: task.date,
+          title: task.title,
+          completed: task.completed,
+          tag: task.tag,
+          created_at: task.created_at,
+        });
+      } catch {
+        // Saved locally
+      }
+    });
   }
 }
 
@@ -590,21 +632,25 @@ export async function deleteDailyTaskById(
   taskId: string,
   userId?: string
 ): Promise<void> {
+  bumpLocalMutationEpoch();
+  markLocalCloudWrite();
   await idbDelete(STORES.DAILY_TASKS, taskId);
   if (!userId || userId !== 'local-challenger') {
     const supabase = getSupabaseClient();
     if (supabase) {
-      try {
-        const { error } = await supabase
-          .from('daily_tasks')
-          .delete()
-          .eq('id', taskId);
-        if (error) {
+      await enqueueCloudWrite(`task:${taskId}`, async () => {
+        try {
+          const { error } = await supabase
+            .from('daily_tasks')
+            .delete()
+            .eq('id', taskId);
+          if (error) {
+            recordDeletionTombstone('daily_tasks', taskId);
+          }
+        } catch {
           recordDeletionTombstone('daily_tasks', taskId);
         }
-      } catch {
-        recordDeletionTombstone('daily_tasks', taskId);
-      }
+      });
     } else if (userId) {
       recordDeletionTombstone('daily_tasks', taskId);
     }
@@ -632,6 +678,8 @@ export async function seedDemoChallenge(userId: string): Promise<{
   logs: DailyLog[];
   sessions: FocusSession[];
 }> {
+  bumpLocalMutationEpoch();
+  markLocalCloudWrite();
   const today = new Date();
   const start = new Date(today);
   // Start 18 days ago in a 60-day challenge so matrix & heatmap show realistic history + today + future
@@ -832,6 +880,206 @@ export async function exportAllDataJSON(): Promise<string> {
     null,
     2
   );
+}
+
+export interface ParsedBackupSnapshot {
+  challenges: Challenge[];
+  logs: DailyLog[];
+  dailyTasks: DailyTask[];
+  sessions: FocusSession[];
+  settings?: AppSettings;
+}
+
+export function parseBackupJSON(
+  rawJson: string,
+  targetUserId: string
+): ParsedBackupSnapshot {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(rawJson);
+  } catch {
+    throw new Error('Invalid JSON file. Choose a VANTAGE backup .json file.');
+  }
+
+  if (!parsed || typeof parsed !== 'object') {
+    throw new Error('Backup file is empty or malformed.');
+  }
+
+  const obj = parsed as Record<string, unknown>;
+  const hasKnownArrays =
+    Array.isArray(obj.challenges) ||
+    Array.isArray(obj.daily_tasks) ||
+    Array.isArray(obj.focus_sessions);
+
+  if (obj.app !== 'VANTAGE' && !hasKnownArrays) {
+    throw new Error('This file does not look like a VANTAGE JSON backup.');
+  }
+
+  const now = new Date().toISOString();
+
+  const challenges: Challenge[] = (
+    Array.isArray(obj.challenges) ? obj.challenges : []
+  )
+    .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+    .map((c) => {
+      const chId = String(c.id || generateId());
+      const rawHabits = Array.isArray(c.habits) ? c.habits : [];
+      const habits: Habit[] = rawHabits
+        .filter((h): h is Record<string, unknown> => Boolean(h && typeof h === 'object'))
+        .map((h, idx) => ({
+          id: String(h.id || generateId()),
+          challenge_id: chId,
+          name: String(h.name || 'Habit'),
+          category: String(h.category || 'Skill'),
+          target_goal: Number(h.target_goal || c.total_days || 30),
+          exempt_rest_days: Boolean(h.exempt_rest_days),
+          sort_order: Number(h.sort_order ?? idx),
+        }));
+
+      return {
+        id: chId,
+        user_id: targetUserId,
+        name: String(c.name || 'Restored Challenge'),
+        total_days: Math.max(1, Number(c.total_days || 60)),
+        start_date: String(c.start_date || formatDateISO(new Date())),
+        win_threshold: Math.min(100, Math.max(10, Number(c.win_threshold ?? 80))),
+        strict_mode: Boolean(c.strict_mode),
+        rest_weekdays: Array.isArray(c.rest_weekdays)
+          ? c.rest_weekdays.map((n) => Number(n))
+          : [],
+        status:
+          c.status === 'completed' || c.status === 'archived'
+            ? c.status
+            : 'active',
+        created_at: String(c.created_at || now),
+        updated_at: now,
+        habits,
+      };
+    });
+
+  const validChallengeIds = new Set(challenges.map((c) => c.id));
+  const validHabitIds = new Set(
+    challenges.flatMap((c) => c.habits.map((h) => h.id))
+  );
+
+  const logs: DailyLog[] = (
+    Array.isArray(obj.daily_logs) ? obj.daily_logs : []
+  )
+    .filter((l): l is Record<string, unknown> => Boolean(l && typeof l === 'object'))
+    .map((l) => {
+      const habitId = String(l.habit_id || '');
+      const dayIndex = Number(l.day_index || 1);
+      return {
+        id: `${habitId}_${dayIndex}`,
+        challenge_id: String(l.challenge_id || ''),
+        habit_id: habitId,
+        day_index: dayIndex,
+        date: String(l.date || formatDateISO(new Date())),
+        completed: Boolean(l.completed),
+        updated_at: now,
+      };
+    })
+    .filter(
+      (l) =>
+        validChallengeIds.has(l.challenge_id) && validHabitIds.has(l.habit_id)
+    );
+
+  const dailyTasks: DailyTask[] = (
+    Array.isArray(obj.daily_tasks) ? obj.daily_tasks : []
+  )
+    .filter((t): t is Record<string, unknown> => Boolean(t && typeof t === 'object'))
+    .map((t) => ({
+      id: String(t.id || generateId()),
+      user_id: targetUserId,
+      date: String(t.date || formatDateISO(new Date())),
+      title: String(t.title || 'Task'),
+      completed: Boolean(t.completed),
+      tag: String(t.tag || 'Focus'),
+      created_at: String(t.created_at || now),
+      updated_at: now,
+    }));
+
+  const sessions: FocusSession[] = (
+    Array.isArray(obj.focus_sessions) ? obj.focus_sessions : []
+  )
+    .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+    .map((s) => {
+      const chId = s.challenge_id ? String(s.challenge_id) : undefined;
+      const hbId = s.habit_id ? String(s.habit_id) : undefined;
+      return {
+        id: String(s.id || generateId()),
+        user_id: targetUserId,
+        challenge_id: chId && validChallengeIds.has(chId) ? chId : undefined,
+        habit_id: hbId && validHabitIds.has(hbId) ? hbId : undefined,
+        habit_name: s.habit_name ? String(s.habit_name) : undefined,
+        mode:
+          s.mode === 'no_mercy' ||
+          s.mode === 'overtime' ||
+          s.mode === 'focus'
+            ? s.mode
+            : 'ghost',
+        target_seconds: Number(s.target_seconds ?? 1500),
+        actual_seconds: Number(s.actual_seconds ?? 0),
+        overtime_seconds: Number(s.overtime_seconds ?? 0),
+        status:
+          s.status === 'surrendered' || s.status === 'abandoned'
+            ? 'surrendered'
+            : 'conquered',
+        date: String(s.date || formatDateISO(new Date())),
+        created_at: String(s.created_at || now),
+      };
+    });
+
+  let settings: AppSettings | undefined;
+  if (obj.settings && typeof obj.settings === 'object') {
+    const rawSettings = obj.settings as Partial<AppSettings>;
+    settings = {
+      ...DEFAULT_SETTINGS,
+      ...rawSettings,
+      widget: { ...DEFAULT_SETTINGS.widget, ...(rawSettings.widget ?? {}) },
+      shortcuts: {
+        ...DEFAULT_SETTINGS.shortcuts,
+        ...(rawSettings.shortcuts ?? {}),
+      },
+      custom_quotes: Array.isArray(rawSettings.custom_quotes)
+        ? rawSettings.custom_quotes
+        : [],
+    };
+  }
+
+  return { challenges, logs, dailyTasks, sessions, settings };
+}
+
+export async function importAllDataJSON(
+  rawJson: string,
+  userId: string
+): Promise<{
+  challengesCount: number;
+  logsCount: number;
+  tasksCount: number;
+  sessionsCount: number;
+}> {
+  bumpLocalMutationEpoch();
+  markLocalCloudWrite();
+  const snapshot = parseBackupJSON(rawJson, userId);
+
+  if (snapshot.settings) {
+    saveSettings(snapshot.settings);
+  }
+
+  await replaceSyncedLocalSnapshot({
+    challenges: snapshot.challenges,
+    logs: snapshot.logs,
+    sessions: snapshot.sessions,
+    dailyTasks: snapshot.dailyTasks,
+  });
+
+  return {
+    challengesCount: snapshot.challenges.length,
+    logsCount: snapshot.logs.length,
+    tasksCount: snapshot.dailyTasks.length,
+    sessionsCount: snapshot.sessions.length,
+  };
 }
 
 export async function replaceSyncedLocalSnapshot(snapshot: {

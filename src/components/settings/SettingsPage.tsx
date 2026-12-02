@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Check,
   Cloud,
@@ -15,6 +15,7 @@ import {
   RefreshCw,
   Sparkles,
   Trash2,
+  Upload,
   User,
   Users,
 } from 'lucide-react';
@@ -30,7 +31,12 @@ import type {
   ThemeMode,
 } from '../../types';
 import { BUILTIN_QUOTES, CATEGORY_LABELS, getNextQuote } from '../../lib/quotes';
-import { exportAllDataJSON, generateId, resetAllLocalData } from '../../lib/storage';
+import {
+  exportAllDataJSON,
+  generateId,
+  importAllDataJSON,
+  resetAllLocalData,
+} from '../../lib/storage';
 import {
   clearRuntimeSupabaseConfig,
   getSupabaseConfig,
@@ -55,6 +61,7 @@ interface SettingsPageProps {
   onTriggerQuote: () => void;
   onSignOut: () => Promise<void>;
   onDataReset: () => Promise<void>;
+  onDataImported?: (summary: string) => Promise<void>;
 }
 
 type SettingsSection = 'profile' | 'appearance' | 'quotes' | 'widget' | 'data';
@@ -82,8 +89,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onTriggerQuote,
   onSignOut,
   onDataReset,
+  onDataImported,
 }) => {
   const [section, setSection] = useState<SettingsSection>('profile');
+  const importInputRef = useRef<HTMLInputElement | null>(null);
+  const [importFeedback, setImportFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
   const [displayName, setDisplayName] = useState(profile.display_name);
   const [handle, setHandle] = useState(profile.handle);
   const [bio, setBio] = useState(profile.bio);
@@ -183,14 +196,33 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     URL.revokeObjectURL(url);
   };
 
+  const handleImportJSON = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setImportFeedback(null);
+    try {
+      const text = await file.text();
+      const res = await importAllDataJSON(text, profile.id);
+      const summary = `Restored ${res.challengesCount} challenge(s), ${res.tasksCount} daily task(s), ${res.sessionsCount} session(s).`;
+      setImportFeedback({ type: 'ok', text: summary });
+      await onDataImported?.(summary);
+    } catch (err) {
+      setImportFeedback({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Failed to import JSON backup.',
+      });
+    }
+  };
+
   return (
-    <div className="space-y-6">
-      <h1 className="font-display text-3xl sm:text-4xl font-bold text-[var(--text-ink)]">
+    <div className="space-y-5 sm:space-y-6">
+      <h1 className="font-display text-2xl sm:text-4xl font-bold text-[var(--text-ink)]">
         Settings
       </h1>
 
-      {/* Section Tabs */}
-      <div className="flex flex-wrap gap-2">
+      {/* Section Tabs (single-row scroll on mobile, wrap on desktop) */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-1 md:flex-wrap md:overflow-visible">
         {(
           [
             { id: 'profile', label: 'Profile', icon: User },
@@ -211,7 +243,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               key={tab.id}
               type="button"
               onClick={() => setSection(tab.id)}
-              className={`inline-flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
+              className={`shrink-0 inline-flex items-center gap-2 px-3.5 sm:px-4 py-2 sm:py-2.5 rounded-xl text-xs font-semibold border transition-all cursor-pointer ${
                 active
                   ? 'bg-[#111113] text-[#FAF9F7] border-[#111113]'
                   : 'bg-[var(--bg-surface)] text-[var(--text-muted)] border-[var(--border-stone)] hover:text-[var(--text-ink)]'
@@ -808,18 +840,44 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       {section === 'data' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           <div className="lg:col-span-6 space-y-6 flex flex-col justify-between">
-            <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-6 shadow-[var(--shadow-card)] space-y-4">
-              <h3 className="text-base font-bold">Export & Sample Data</h3>
+            <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-5 sm:p-6 shadow-[var(--shadow-card)] space-y-4">
+              <h3 className="text-base font-bold">Backup & Sample Data</h3>
               <div className="flex flex-wrap gap-2.5">
                 <Button variant="secondary" size="sm" onClick={handleExportJSON}>
                   <Download className="w-3.5 h-3.5" />
                   <span>Export JSON Backup</span>
                 </Button>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => importInputRef.current?.click()}
+                >
+                  <Upload className="w-3.5 h-3.5 text-[var(--accent)]" />
+                  <span>Import JSON Backup</span>
+                </Button>
+                <input
+                  ref={importInputRef}
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={handleImportJSON}
+                  className="hidden"
+                />
                 <Button variant="secondary" size="sm" onClick={onLoadSampleArena}>
                   <Sparkles className="w-3.5 h-3.5 text-[var(--accent)]" />
                   <span>Load 60-Day Sample</span>
                 </Button>
               </div>
+              {importFeedback && (
+                <div
+                  className={`rounded-xl px-3.5 py-2 text-xs ${
+                    importFeedback.type === 'ok'
+                      ? 'bg-[#84A98C]/15 text-[#3F6B4B]'
+                      : 'bg-[#B4534A]/10 text-[#B4534A]'
+                  }`}
+                >
+                  {importFeedback.text}
+                </div>
+              )}
             </div>
 
             <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-6 shadow-[var(--shadow-card)] space-y-4 flex-1 flex flex-col justify-between">

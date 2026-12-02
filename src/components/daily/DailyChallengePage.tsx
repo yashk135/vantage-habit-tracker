@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Calendar,
   Check,
@@ -113,6 +113,20 @@ export const DailyChallengePage: React.FC<DailyChallengePageProps> = ({
   const [editingText, setEditingText] = useState('');
 
   const yearGrid = useMemo(() => buildYearGrid(viewYear), [viewYear]);
+  const yearScrollRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (calendarView !== 'year') return;
+    const el = yearScrollRef.current;
+    if (!el) return;
+    const tile = yearGrid.tiles.find((t) => t.date === selectedDate);
+    if (!tile) return;
+    const targetX = Math.max(0, tile.weekCol * 22 - el.clientWidth / 2);
+    const id = window.setTimeout(() => {
+      el.scrollTo({ left: targetX, behavior: 'auto' });
+    }, 50);
+    return () => window.clearTimeout(id);
+  }, [calendarView, viewYear, selectedDate, yearGrid]);
 
   const selectedTasks = tasksByDate.get(selectedDate) ?? [];
   const selectedDoneCount = selectedTasks.filter((t) => t.completed).length;
@@ -210,23 +224,23 @@ export const DailyChallengePage: React.FC<DailyChallengePageProps> = ({
       : { label: 'Past', cls: 'bg-[var(--bg-surface-muted)] text-[var(--text-muted)]' };
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Header + Stats */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-        <h1 className="font-display text-3xl sm:text-4xl font-bold text-[var(--text-ink)]">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 sm:gap-4">
+        <h1 className="font-display text-2xl sm:text-4xl font-bold text-[var(--text-ink)]">
           Daily Challenge
         </h1>
 
-        <div className="flex flex-wrap items-center gap-2.5 font-mono-num text-xs">
-          <div className="px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-stone)]">
+        <div className="flex flex-wrap items-center gap-2 font-mono-num text-[11px] sm:text-xs">
+          <div className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-stone)]">
             <strong className="text-[var(--accent-text)]">{yearStats.completedTasks}</strong>{' '}
             <span className="text-[var(--text-muted)]">done in {viewYear}</span>
           </div>
-          <div className="px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-stone)]">
+          <div className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-stone)]">
             <strong className="text-[var(--text-ink)]">{yearStats.activeDays}</strong>{' '}
             <span className="text-[var(--text-muted)]">active days</span>
           </div>
-          <div className="px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-stone)] inline-flex items-center gap-1">
+          <div className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-stone)] inline-flex items-center gap-1">
             <Flame className="w-3.5 h-3.5 text-[var(--amber)]" />
             <strong>{yearStats.streak}d</strong>{' '}
             <span className="text-[var(--text-muted)]">streak</span>
@@ -235,9 +249,9 @@ export const DailyChallengePage: React.FC<DailyChallengePageProps> = ({
       </div>
 
       {/* Main Split: GitHub Calendar Heatmap (Left) + Selected Date Checklist (Right) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
         {/* Left: GitHub Heatmap Calendar */}
-        <div className="lg:col-span-8 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-6 shadow-[var(--shadow-card)] space-y-5">
+        <div className="lg:col-span-8 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-4 sm:p-6 shadow-[var(--shadow-card)] space-y-4 sm:space-y-5">
           {/* Calendar Toolbar */}
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2">
@@ -325,7 +339,7 @@ export const DailyChallengePage: React.FC<DailyChallengePageProps> = ({
 
           {calendarView === 'year' ? (
             /* Larger Yearly Interactive GitHub Heatmap (17px tiles + 5px gap = 22px col pitch) */
-            <div className="overflow-x-auto pb-3">
+            <div ref={yearScrollRef} className="overflow-x-auto pb-3">
               <div className="inline-block min-w-full py-1">
                 {/* Month Axis Headers (36px left label + gap; 22px pitch) */}
                 <div className="relative h-5 pl-9 mb-2">
@@ -576,7 +590,7 @@ export const DailyChallengePage: React.FC<DailyChallengePageProps> = ({
           </form>
 
           {/* Task Checkboxes List */}
-          <div className="space-y-2 max-h-[380px] overflow-y-auto pr-1">
+          <div className="space-y-2 max-h-[280px] sm:max-h-[380px] overflow-y-auto pr-1">
             {selectedTasks.length === 0 ? (
               <div className="py-8 px-4 rounded-xl border border-dashed border-[var(--border-stone-strong)] text-center text-xs text-[var(--text-muted)]">
                 No tasks on {selectedDate}.

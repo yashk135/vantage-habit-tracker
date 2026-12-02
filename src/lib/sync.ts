@@ -22,6 +22,14 @@ import {
   type SyncTombstones,
 } from './storage';
 import { getSupabaseClient } from './supabase';
+import {
+  enqueueCloudWrite,
+  getLastLocalCloudWriteAt,
+  getLocalMutationEpoch,
+  hasPendingCloudWrites,
+  markLocalCloudWrite,
+  waitForPendingCloudWrites,
+} from './syncCoordinator';
 
 export const LOCAL_SETTINGS_UPDATED_AT_KEY = 'vantage_settings_updated_at_v1';
 export const LOCAL_LAST_SYNCED_AT_KEY = 'vantage_last_synced_at_v1';
@@ -48,6 +56,7 @@ export interface SyncWorkspaceResult {
   syncedSettings: AppSettings | null;
   pushedCount: number;
   pulledAt: string;
+  abortedConcurrentEdit?: boolean;
 }
 
 // ─── Pure Time & Merge Helpers (Unit-Testable) ───────────────────────────────
@@ -419,22 +428,25 @@ export async function pushSettingsToCloud(
   const supabase = getSupabaseClient();
   if (!supabase) return;
 
+  markLocalCloudWrite();
   const updatedAt = new Date().toISOString();
   touchLocalSettingsUpdatedAt(updatedAt);
-  try {
-    await supabase
-      .from('profiles')
-      .update({
-        theme_mode: settings.theme,
-        accent_tint: settings.accent,
-        quote_intensity: settings.quote_filter,
-        settings_json: buildSettingsPayload(settings, updatedAt),
-        updated_at: updatedAt,
-      })
-      .eq('id', userId);
-  } catch {
-    // Saved locally via touchLocalSettingsUpdatedAt; next full sync will reconcile
-  }
+  await enqueueCloudWrite(`settings:${userId}`, async () => {
+    try {
+      await supabase
+        .from('profiles')
+        .update({
+          theme_mode: settings.theme,
+          accent_tint: settings.accent,
+          quote_intensity: settings.quote_filter,
+          settings_json: buildSettingsPayload(settings, updatedAt),
+          updated_at: updatedAt,
+        })
+        .eq('id', userId);
+    } catch {
+      // Saved locally via touchLocalSettingsUpdatedAt; next full sync will reconcile
+    }
+  });
 }
 
 async function flushTombstones(
@@ -482,6 +494,10 @@ export async function syncWorkspaceWithCloud(
 
   const supabase = getSupabaseClient();
   if (!supabase) return null;
+
+  // Ensure any in-flight optimistic writes (e.g. rapid checkbox taps) hit IDB & Supabase first
+  await waitForPendingCloudWrites();
+  const syncStartEpoch = getLocalMutationEpoch();
 
   // 1. Push pending offline deletions first so deleted items don't resurrect
   const tombstones = getSyncTombstones();
@@ -730,6 +746,22 @@ export async function syncWorkspaceWithCloud(
     pushProfile = true;
   }
 
+  const buildAbortedResult = (): SyncWorkspaceResult => ({
+    profile: localProfile,
+    challenges: localChallenges,
+    logs: localLogs,
+    sessions: localSessions,
+    dailyTasks: localTasks,
+    syncedSettings: null,
+    pushedCount: 0,
+    pulledAt: new Date().toISOString(),
+    abortedConcurrentEdit: true,
+  });
+
+  if (getLocalMutationEpoch() !== syncStartEpoch || hasPendingCloudWrites()) {
+    return buildAbortedResult();
+  }
+
   // 7. Push local deltas to cloud
   let pushedCount = 0;
 
@@ -847,6 +879,15 @@ export async function syncWorkspaceWithCloud(
     pushedCount += toPushSessions.length;
   }
 
+  if (pushedCount > 0) {
+    markLocalCloudWrite();
+  }
+
+  // Abort before touching IndexedDB if user clicked/edited anything during this sync
+  if (getLocalMutationEpoch() !== syncStartEpoch || hasPendingCloudWrites()) {
+    return buildAbortedResult();
+  }
+
   // 8. Commit unified snapshot atomically into IndexedDB
   await replaceSyncedLocalSnapshot({
     profile: resolvedProfile,
@@ -887,8 +928,20 @@ export function subscribeToCloudChanges(
 
   let debounceTimer: ReturnType<typeof setTimeout> | null = null;
   const schedulePull = () => {
+    if (
+      hasPendingCloudWrites() ||
+      Date.now() - getLastLocalCloudWriteAt() < 2500
+    ) {
+      return;
+    }
     if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(() => {
+      if (
+        hasPendingCloudWrites() ||
+        Date.now() - getLastLocalCloudWriteAt() < 2500
+      ) {
+        return;
+      }
       onRemoteChange();
     }, 650);
   };

@@ -12,15 +12,15 @@ export const TopHabitsRank: React.FC<TopHabitsRankProps> = ({ habitStats }) => {
     .sort((a, b) => b.completion_pct - a.completion_pct || b.longest_streak - a.longest_streak);
 
   return (
-    <div className="h-full rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-6 shadow-[var(--shadow-card)] flex flex-col justify-between">
+    <div className="h-full rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-4 sm:p-6 shadow-[var(--shadow-card)] flex flex-col justify-between">
       <div>
-        <div className="mb-4">
+        <div className="mb-3 sm:mb-4">
           <h3 className="text-base font-bold text-[var(--text-ink)]">
             Top Habits
           </h3>
         </div>
 
-        <div className="space-y-2.5">
+        <div className="space-y-2 sm:space-y-2.5 max-h-[260px] lg:max-h-none overflow-y-auto pr-1">
           {ranked.map((item, idx) => (
             <div
               key={item.habit.id}

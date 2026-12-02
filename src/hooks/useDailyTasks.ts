@@ -1,27 +1,30 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { DailyTask } from '../types';
 import {
   deleteDailyTaskById,
   formatDateISO,
   generateId,
   getAllDailyTasks,
+  nextMonotonicIso,
   saveDailyTask,
 } from '../lib/storage';
 
 export function useDailyTasks(userId: string) {
   const [loading, setLoading] = useState(true);
   const [tasks, setTasks] = useState<DailyTask[]>([]);
+  const tasksRef = useRef<DailyTask[]>([]);
 
   const reload = useCallback(async () => {
     setLoading(true);
     try {
       const loaded = await getAllDailyTasks();
-      setTasks(
-        loaded.filter(
-          (t) => t.user_id === userId || t.user_id === 'local-challenger'
-        )
+      const filtered = loaded.filter(
+        (t) => t.user_id === userId || t.user_id === 'local-challenger'
       );
+      tasksRef.current = filtered;
+      setTasks(filtered);
     } catch {
+      tasksRef.current = [];
       setTasks([]);
     } finally {
       setLoading(false);
@@ -29,6 +32,7 @@ export function useDailyTasks(userId: string) {
   }, [userId]);
 
   const applySyncedTasks = useCallback((synced: DailyTask[]) => {
+    tasksRef.current = synced;
     setTasks(synced);
   }, []);
 
@@ -50,7 +54,7 @@ export function useDailyTasks(userId: string) {
     async (date: string, title: string, tag = 'Focus') => {
       const trimmed = title.trim();
       if (!trimmed) return;
-      const now = new Date().toISOString();
+      const now = nextMonotonicIso();
       const task: DailyTask = {
         id: generateId(),
         user_id: userId,
@@ -61,47 +65,49 @@ export function useDailyTasks(userId: string) {
         created_at: now,
         updated_at: now,
       };
-      setTasks((prev) => [...prev, task]);
+      const nextTasks = [...tasksRef.current, task];
+      tasksRef.current = nextTasks;
+      setTasks(nextTasks);
       await saveDailyTask(task).catch(() => undefined);
     },
     [userId]
   );
 
-  const toggleTask = useCallback(
-    async (id: string) => {
-      const current = tasks.find((t) => t.id === id);
-      if (!current) return;
-      const updated: DailyTask = {
-        ...current,
-        completed: !current.completed,
-        updated_at: new Date().toISOString(),
-      };
-      setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
-      await saveDailyTask(updated).catch(() => undefined);
-    },
-    [tasks]
-  );
+  const toggleTask = useCallback(async (id: string) => {
+    const current = tasksRef.current.find((t) => t.id === id);
+    if (!current) return;
+    const updated: DailyTask = {
+      ...current,
+      completed: !current.completed,
+      updated_at: nextMonotonicIso(),
+    };
+    const nextTasks = tasksRef.current.map((t) => (t.id === id ? updated : t));
+    tasksRef.current = nextTasks;
+    setTasks(nextTasks);
+    await saveDailyTask(updated).catch(() => undefined);
+  }, []);
 
-  const renameTask = useCallback(
-    async (id: string, title: string) => {
-      const trimmed = title.trim();
-      if (!trimmed) return;
-      const current = tasks.find((t) => t.id === id);
-      if (!current) return;
-      const updated: DailyTask = {
-        ...current,
-        title: trimmed,
-        updated_at: new Date().toISOString(),
-      };
-      setTasks((prev) => prev.map((t) => (t.id === id ? updated : t)));
-      await saveDailyTask(updated).catch(() => undefined);
-    },
-    [tasks]
-  );
+  const renameTask = useCallback(async (id: string, title: string) => {
+    const trimmed = title.trim();
+    if (!trimmed) return;
+    const current = tasksRef.current.find((t) => t.id === id);
+    if (!current) return;
+    const updated: DailyTask = {
+      ...current,
+      title: trimmed,
+      updated_at: nextMonotonicIso(),
+    };
+    const nextTasks = tasksRef.current.map((t) => (t.id === id ? updated : t));
+    tasksRef.current = nextTasks;
+    setTasks(nextTasks);
+    await saveDailyTask(updated).catch(() => undefined);
+  }, []);
 
   const deleteTask = useCallback(
     async (id: string) => {
-      setTasks((prev) => prev.filter((t) => t.id !== id));
+      const nextTasks = tasksRef.current.filter((t) => t.id !== id);
+      tasksRef.current = nextTasks;
+      setTasks(nextTasks);
       await deleteDailyTaskById(id, userId).catch(() => undefined);
     },
     [userId]

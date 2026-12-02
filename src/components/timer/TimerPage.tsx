@@ -107,25 +107,25 @@ export const TimerPage: React.FC<TimerPageProps> = ({
   const surrenderedCount = sessions.filter((s) => s.status === 'surrendered').length;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <h1 className="font-display text-3xl sm:text-4xl font-bold text-[var(--text-ink)]">
+      <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
+        <h1 className="font-display text-2xl sm:text-4xl font-bold text-[var(--text-ink)]">
           Focus Timer
         </h1>
 
-        <div className="flex items-center gap-3 font-mono-num text-xs">
-          <span className="px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-stone)]">
+        <div className="flex items-center gap-2 sm:gap-3 font-mono-num text-[11px] sm:text-xs">
+          <span className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-stone)]">
             <strong className="text-[var(--accent-text)]">{conqueredCount}</strong> Conquered
           </span>
-          <span className="px-3 py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-stone)]">
+          <span className="px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-stone)]">
             <strong className="text-[var(--danger)]">{surrenderedCount}</strong> Surrendered
           </span>
         </div>
       </div>
 
-      {/* Mode Selector Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      {/* Mode Selector Grid (Compact 2x2 pills on mobile so Countdown + Lock In button fit Screen 1; full cards on sm+) */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 sm:gap-3">
         {MODE_CARDS.map((m) => {
           const Icon = m.icon;
           const active = timer.mode === m.id;
@@ -135,7 +135,7 @@ export const TimerPage: React.FC<TimerPageProps> = ({
               type="button"
               disabled={isRunningOrPaused}
               onClick={() => timer.setMode(m.id)}
-              className={`p-4 rounded-2xl border text-left transition-all ${
+              className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl border text-left transition-all ${
                 active
                   ? 'bg-[#111113] text-[#FAF9F7] border-[#111113] shadow-md'
                   : 'bg-[var(--bg-surface)] text-[var(--text-ink)] border-[var(--border-stone)] hover:border-[var(--border-stone-strong)]'
@@ -148,14 +148,16 @@ export const TimerPage: React.FC<TimerPageProps> = ({
                   }`}
                 />
                 {active && (
-                  <span className="font-mono-num text-[10px] uppercase tracking-widest text-[#84A98C]">
+                  <span className="font-mono-num text-[9px] sm:text-[10px] uppercase tracking-widest text-[#84A98C]">
                     Active
                   </span>
                 )}
               </div>
-              <div className="text-sm font-semibold mt-2.5">{m.title}</div>
+              <div className="text-xs sm:text-sm font-semibold mt-1.5 sm:mt-2.5">
+                {m.title}
+              </div>
               <div
-                className={`text-xs mt-1 leading-relaxed ${
+                className={`hidden sm:block text-xs mt-1 leading-relaxed ${
                   active ? 'text-[#A1A1AA]' : 'text-[var(--text-muted)]'
                 }`}
               >
@@ -167,11 +169,14 @@ export const TimerPage: React.FC<TimerPageProps> = ({
       </div>
 
       {/* Main Obsidian Lock-In Stage */}
-      <div className="rounded-3xl bg-[#111113] text-[#FAF9F7] border border-white/10 p-6 sm:p-10 shadow-xl grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
+      <div className="rounded-2xl sm:rounded-3xl bg-[#111113] text-[#FAF9F7] border border-white/10 p-5 sm:p-10 shadow-xl grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center">
         {/* Ring Clock */}
         <div className="lg:col-span-6 flex flex-col items-center justify-center">
           <div className="relative flex items-center justify-center">
-            <svg width={ringSize} height={ringSize} className="-rotate-90">
+            <svg
+              viewBox={`0 0 ${ringSize} ${ringSize}`}
+              className="w-[216px] h-[216px] sm:w-[276px] sm:h-[276px] -rotate-90"
+            >
               <circle
                 cx={ringSize / 2}
                 cy={ringSize / 2}
@@ -194,8 +199,8 @@ export const TimerPage: React.FC<TimerPageProps> = ({
               />
             </svg>
 
-            <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-6">
-              <span className="text-xs font-medium uppercase tracking-wider text-[#84A98C]">
+            <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-4 sm:px-6">
+              <span className="text-[11px] sm:text-xs font-medium uppercase tracking-wider text-[#84A98C]">
                 {timer.phase === 'overtime'
                   ? 'Overtime'
                   : timer.phase === 'completed'
@@ -203,16 +208,16 @@ export const TimerPage: React.FC<TimerPageProps> = ({
                   : timer.mode.replace('_', ' ')}
               </span>
 
-              <div className="font-mono-num text-5xl sm:text-6xl font-semibold tracking-tight mt-2">
+              <div className="font-mono-num text-4xl sm:text-6xl font-semibold tracking-tight mt-1.5 sm:mt-2">
                 {displayTime}
               </div>
 
-              <div className="text-xs text-[#A1A1AA] mt-2 truncate max-w-[200px]">
+              <div className="text-[11px] sm:text-xs text-[#A1A1AA] mt-1.5 sm:mt-2 truncate max-w-[160px] sm:max-w-[200px]">
                 {timer.selectedHabitName}
               </div>
 
               {timer.mode === 'ghost' && bestGhostSeconds > 0 && (
-                <div className="mt-2 font-mono-num text-[11px] text-[#71717A]">
+                <div className="mt-1.5 sm:mt-2 font-mono-num text-[10px] sm:text-[11px] text-[#71717A]">
                   Ghost Record: {formatClock(bestGhostSeconds)}
                 </div>
               )}
@@ -220,7 +225,7 @@ export const TimerPage: React.FC<TimerPageProps> = ({
           </div>
 
           {/* Transport Controls */}
-          <div className="mt-7 flex flex-wrap items-center justify-center gap-3">
+          <div className="mt-5 sm:mt-7 flex flex-wrap items-center justify-center gap-3">
             {timer.phase === 'idle' || timer.phase === 'completed' ? (
               <button
                 type="button"
@@ -430,8 +435,8 @@ export const TimerPage: React.FC<TimerPageProps> = ({
       </div>
 
       {/* Focus Sessions Ledger */}
-      <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-6 shadow-[var(--shadow-card)]">
-        <div className="flex items-center justify-between mb-4">
+      <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-4 sm:p-6 shadow-[var(--shadow-card)]">
+        <div className="flex items-center justify-between mb-3 sm:mb-4">
           <div>
             <h3 className="text-sm font-semibold">Recent Lock-In Ledger</h3>
             <p className="text-xs text-[var(--text-muted)]">
@@ -450,7 +455,7 @@ export const TimerPage: React.FC<TimerPageProps> = ({
             No sessions recorded yet. Start a lock-in block to set your Ghost pace.
           </div>
         ) : (
-          <div className="space-y-2">
+          <div className="space-y-2 max-h-[260px] sm:max-h-[380px] overflow-y-auto pr-1">
             {sessions.slice(0, 8).map((s) => (
               <div
                 key={s.id}

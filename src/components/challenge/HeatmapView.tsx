@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, Trash2 } from 'lucide-react';
 import type {
   CategoryName,
@@ -39,7 +39,24 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
   onRemoveHabit,
 }) => {
   const [selectedDayIdx, setSelectedDayIdx] = useState<number>(activeDayIndex);
+  const heatScrollRef = useRef<HTMLDivElement | null>(null);
   const completedSet = useMemo(() => buildCompletedSet(logs), [logs]);
+
+  useEffect(() => {
+    setSelectedDayIdx(activeDayIndex);
+  }, [challenge.id, activeDayIndex]);
+
+  useEffect(() => {
+    const el = heatScrollRef.current;
+    if (!el || typeof window === 'undefined' || window.innerWidth >= 1024) return;
+    const targetTile = heatmap.find((t) => t.day_index === activeDayIndex);
+    if (!targetTile) return;
+    const offset = Math.max(0, (targetTile.week_col - 2) * 42);
+    const timer = window.setTimeout(() => {
+      el.scrollTo({ left: offset, behavior: 'auto' });
+    }, 50);
+    return () => window.clearTimeout(timer);
+  }, [challenge.id, activeDayIndex, heatmap]);
 
   const totalCols = useMemo(() => {
     if (heatmap.length === 0) return 1;
@@ -83,10 +100,10 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 lg:gap-6 items-start">
         {/* Left: GitHub-Style Grid with Day # + Date + Week + Month/Year */}
-        <div className="lg:col-span-8 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-6 shadow-[var(--shadow-card)]">
-          <div className="flex flex-wrap items-center justify-between gap-3 mb-5">
+        <div className="lg:col-span-8 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-4 sm:p-6 shadow-[var(--shadow-card)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 mb-4 sm:mb-5">
             <div>
               <h3 className="text-sm font-bold text-[var(--text-ink)]">
                 Execution Heatmap ({challenge.total_days} Days)
@@ -102,7 +119,7 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
             </div>
           </div>
 
-          <div className="overflow-x-auto pb-2">
+          <div ref={heatScrollRef} className="overflow-x-auto pb-2">
             <div className="inline-block min-w-full">
               {/* Month + Year Header Row */}
               <div className="flex gap-1.5 pl-10 mb-1.5">
@@ -166,10 +183,10 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
         </div>
 
         {/* Right: Selected Day Inspector & Interactive Checklist */}
-        <div className="lg:col-span-4 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-6 shadow-[var(--shadow-card)] space-y-4">
+        <div className="lg:col-span-4 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-4 sm:p-6 shadow-[var(--shadow-card)] space-y-4">
           {selectedDay && (
             <>
-              <div className="border-b border-[var(--border-stone)] pb-4">
+              <div className="border-b border-[var(--border-stone)] pb-3 sm:pb-4">
                 <div className="flex items-center justify-between">
                   <span className="font-mono-num text-xs uppercase tracking-widest text-[var(--accent-text)]">
                     Day {selectedDay.day_index} of {challenge.total_days}
@@ -178,7 +195,7 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
                     Week {selectedDay.week_number}
                   </span>
                 </div>
-                <h4 className="font-display text-2xl font-bold mt-1">
+                <h4 className="font-display text-xl sm:text-2xl font-bold mt-1">
                   {selectedDay.weekday_short}, {selectedDay.month_short} {selectedDay.day_of_month}, {selectedDay.year}
                 </h4>
                 <div className="mt-2 flex items-center gap-2 font-mono-num text-xs">
@@ -196,7 +213,7 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
                   Scheduled for {selectedDay.date}. Unlocks on that date.
                 </div>
               ) : (
-                <div className="space-y-2">
+                <div className="space-y-2 max-h-[260px] lg:max-h-none overflow-y-auto pr-1">
                   {challenge.habits.map((h) => {
                     const checked = completedSet.has(`${h.id}_${selectedDay.day_index}`);
                     const locked =
@@ -240,7 +257,7 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
                             <button
                               type="button"
                               onClick={() => onRemoveHabit(h.id)}
-                              className="opacity-0 group-hover:opacity-100 p-1 rounded text-[var(--text-subtle)] hover:text-[var(--danger)] transition-opacity cursor-pointer"
+                              className="opacity-70 md:opacity-0 md:group-hover:opacity-100 p-1 rounded text-[var(--text-subtle)] hover:text-[var(--danger)] transition-opacity cursor-pointer"
                               title="Remove habit"
                             >
                               <Trash2 className="w-3 h-3" />

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import type { Challenge, DailyLog, DailyTask, FocusSession } from '../types';
-import type { SyncTombstones } from './storage';
+import {
+  nextMonotonicIso,
+  parseBackupJSON,
+  type SyncTombstones,
+} from './storage';
 import {
   clearRuntimeSupabaseConfig,
   getSupabaseClient,
@@ -13,6 +17,14 @@ import {
   mergeDailyTasks,
   mergeFocusSessions,
 } from './sync';
+import {
+  bumpLocalMutationEpoch,
+  enqueueCloudWrite,
+  getLastLocalCloudWriteAt,
+  getLocalMutationEpoch,
+  hasPendingCloudWrites,
+  waitForPendingCloudWrites,
+} from './syncCoordinator';
 
 const EMPTY_TOMBSTONES: SyncTombstones = {
   challenges: [],
@@ -345,5 +357,125 @@ describe('Runtime Supabase client configuration', () => {
     clearRuntimeSupabaseConfig();
     expect(getSupabaseConfig(emptyEnv).configured).toBe(false);
     expect(getSupabaseClient(emptyEnv)).toBeNull();
+  });
+});
+
+describe('JSON Backup Import validation', () => {
+  it('parses VANTAGE JSON backup, scopes user_id, canonicalizes logs, and rejects invalid files', () => {
+    expect(() => parseBackupJSON('not json', 'u-1')).toThrow(/Invalid JSON/);
+    expect(() => parseBackupJSON(JSON.stringify({ hello: 'world' }), 'u-1')).toThrow(
+      /does not look like a VANTAGE/
+    );
+
+    const payload = JSON.stringify({
+      app: 'VANTAGE',
+      version: 2,
+      challenges: [
+        {
+          id: 'ch-1',
+          user_id: 'old-user',
+          name: 'Backup Protocol',
+          total_days: 30,
+          start_date: '2026-12-01',
+          habits: [
+            {
+              id: 'hb-1',
+              challenge_id: 'ch-1',
+              name: 'Deep Work',
+              category: 'Work',
+              target_goal: 25,
+            },
+          ],
+        },
+      ],
+      daily_logs: [
+        {
+          id: 'random-old-id',
+          challenge_id: 'ch-1',
+          habit_id: 'hb-1',
+          day_index: 2,
+          date: '2026-12-02',
+          completed: true,
+        },
+        {
+          id: 'orphan',
+          challenge_id: 'ch-missing',
+          habit_id: 'hb-missing',
+          day_index: 1,
+          date: '2026-12-01',
+          completed: true,
+        },
+      ],
+      daily_tasks: [
+        {
+          id: 'dt-1',
+          user_id: 'old-user',
+          date: '2026-12-02',
+          title: 'Ship code',
+          completed: false,
+          tag: 'Work',
+        },
+      ],
+      focus_sessions: [
+        {
+          id: 'fs-1',
+          user_id: 'old-user',
+          challenge_id: 'ch-deleted',
+          mode: 'focus',
+          target_seconds: 1500,
+          actual_seconds: 1500,
+        },
+      ],
+    });
+
+    const res = parseBackupJSON(payload, 'u-new');
+    expect(res.challenges[0].user_id).toBe('u-new');
+    expect(res.logs).toHaveLength(1);
+    expect(res.logs[0].id).toBe('hb-1_2');
+    expect(res.dailyTasks[0].user_id).toBe('u-new');
+    expect(res.sessions[0].challenge_id).toBeUndefined();
+  });
+});
+
+describe('Sync coordinator concurrency & rapid toggle guarantees', () => {
+  it('serializes rapid writes per entity key in FIFO order and tracks pending writes', async () => {
+    const startEpoch = getLocalMutationEpoch();
+    const events: string[] = [];
+    let latestServerValue = false;
+
+    const p1 = enqueueCloudWrite('log:h1_1', async () => {
+      bumpLocalMutationEpoch();
+      events.push('start-1');
+      await new Promise((r) => setTimeout(r, 35));
+      latestServerValue = true;
+      events.push('end-1');
+    });
+
+    expect(hasPendingCloudWrites()).toBe(true);
+
+    const p2 = enqueueCloudWrite('log:h1_1', async () => {
+      bumpLocalMutationEpoch();
+      events.push('start-2');
+      await new Promise((r) => setTimeout(r, 10));
+      latestServerValue = false;
+      events.push('end-2');
+    });
+
+    await Promise.all([p1, p2]);
+    await waitForPendingCloudWrites();
+
+    expect(events).toEqual(['start-1', 'end-1', 'start-2', 'end-2']);
+    expect(latestServerValue).toBe(false);
+    expect(hasPendingCloudWrites()).toBe(false);
+    expect(getLocalMutationEpoch()).toBe(startEpoch + 2);
+    expect(Date.now() - getLastLocalCloudWriteAt()).toBeLessThan(1000);
+  });
+
+  it('generates strictly monotonic timestamps for sub-millisecond rapid clicks', () => {
+    const t1 = Date.parse(nextMonotonicIso());
+    const t2 = Date.parse(nextMonotonicIso());
+    const t3 = Date.parse(nextMonotonicIso());
+    expect(t2).toBeGreaterThan(t1);
+    expect(t3).toBeGreaterThan(t2);
   });
 });

@@ -21,7 +21,7 @@ export const WeekDonutStrip: React.FC<WeekDonutStripProps> = ({
   onJumpToWeek,
 }) => {
   return (
-    <div className="flex items-center gap-3 overflow-x-auto pb-2">
+    <div className="flex items-center gap-2 md:gap-3 overflow-x-auto pb-1.5 md:pb-2">
       {weeks.map((w) => {
         const color = WEEK_ACCENTS[w.color_token];
         return (
@@ -29,16 +29,34 @@ export const WeekDonutStrip: React.FC<WeekDonutStripProps> = ({
             key={w.week_number}
             type="button"
             onClick={() => onJumpToWeek?.(w.week_number)}
-            className="shrink-0 flex items-center gap-3 px-3.5 py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-stone)] hover:border-[var(--border-stone-strong)] transition-all cursor-pointer text-left"
+            className="shrink-0 flex items-center gap-2 md:gap-3 px-2.5 py-1.5 md:px-3.5 md:py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-stone)] hover:border-[var(--border-stone-strong)] transition-all cursor-pointer text-left"
           >
-            <DonutRing
-              value={w.completion_pct}
-              size={46}
-              strokeWidth={4.5}
-              color={color}
-              label={`${w.completion_pct}%`}
-            />
-            <div>
+            <div className="hidden md:block">
+              <DonutRing
+                value={w.completion_pct}
+                size={46}
+                strokeWidth={4.5}
+                color={color}
+                label={`${w.completion_pct}%`}
+              />
+            </div>
+
+            {/* Compact mobile view pill */}
+            <div className="flex md:hidden items-center gap-1.5 font-mono-num text-[11px]">
+              <span
+                className="w-2 h-2 rounded-full shrink-0"
+                style={{ backgroundColor: color }}
+              />
+              <span className="font-semibold text-[var(--text-ink)]">
+                W{w.week_number}
+              </span>
+              <span className="text-[var(--accent-text)] font-semibold">
+                {w.completion_pct}%
+              </span>
+            </div>
+
+            {/* Full desktop details */}
+            <div className="hidden md:block">
               <div className="font-mono-num text-xs font-semibold text-[var(--text-ink)]">
                 {w.label}
               </div>

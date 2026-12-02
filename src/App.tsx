@@ -1,4 +1,14 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  createElement,
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentType,
+} from 'react';
 import type {
   AppSettings,
   AppTab,
@@ -16,16 +26,72 @@ import { useDailyTasks } from './hooks/useDailyTasks';
 import { useCloudSync } from './hooks/useCloudSync';
 import { useTimer } from './hooks/useTimer';
 import { useKeyboard } from './hooks/useKeyboard';
-import { AuthScreen } from './components/auth/AuthScreen';
-import { QuoteIntro } from './components/quote/QuoteIntro';
 import { AppShell } from './components/shell/AppShell';
 import { CommandPalette } from './components/shell/CommandPalette';
-import { Dashboard } from './components/dashboard/Dashboard';
-import { ChallengePage } from './components/challenge/ChallengePage';
-import { DailyChallengePage } from './components/daily/DailyChallengePage';
-import { TimerPage } from './components/timer/TimerPage';
-import { SettingsPage } from './components/settings/SettingsPage';
 import { FloatingWidget } from './components/widget/FloatingWidget';
+
+function preloadableLazy<TProps extends object>(
+  loader: () => Promise<ComponentType<TProps>>
+) {
+  let Resolved: ComponentType<TProps> | null = null;
+  let pending: Promise<ComponentType<TProps>> | null = null;
+
+  const preload = () => {
+    if (!pending) {
+      pending = loader().then((comp) => {
+        Resolved = comp;
+        return comp;
+      });
+    }
+    return pending;
+  };
+
+  const Lazy = lazy(() =>
+    preload().then((comp) => ({ default: comp }))
+  );
+
+  function Preloaded(props: TProps) {
+    return Resolved
+      ? createElement(Resolved, props)
+      : createElement(Lazy as ComponentType<TProps>, props);
+  }
+  Preloaded.preload = preload;
+  return Preloaded;
+}
+
+const AuthScreen = preloadableLazy(() =>
+  import('./components/auth/AuthScreen').then((m) => m.AuthScreen)
+);
+const QuoteIntro = preloadableLazy(() =>
+  import('./components/quote/QuoteIntro').then((m) => m.QuoteIntro)
+);
+const Dashboard = preloadableLazy(() =>
+  import('./components/dashboard/Dashboard').then((m) => m.Dashboard)
+);
+const ChallengePage = preloadableLazy(() =>
+  import('./components/challenge/ChallengePage').then((m) => m.ChallengePage)
+);
+const DailyChallengePage = preloadableLazy(() =>
+  import('./components/daily/DailyChallengePage').then((m) => m.DailyChallengePage)
+);
+const TimerPage = preloadableLazy(() =>
+  import('./components/timer/TimerPage').then((m) => m.TimerPage)
+);
+const SettingsPage = preloadableLazy(() =>
+  import('./components/settings/SettingsPage').then((m) => m.SettingsPage)
+);
+
+function ScreenLoading({ dark = false }: { dark?: boolean }) {
+  return (
+    <div
+      className={`min-h-[45vh] flex items-center justify-center text-xs font-mono-num ${
+        dark ? 'min-h-screen bg-[#111113] text-[#A1A1AA]' : 'text-[var(--text-muted)]'
+      }`}
+    >
+      Loading view...
+    </div>
+  );
+}
 
 export function App() {
   const auth = useAuth();
@@ -122,6 +188,16 @@ export function App() {
     document.documentElement.setAttribute('data-accent', settings.accent);
   }, [settings.theme, settings.accent]);
 
+  // Pre-warm tab chunks in background once authenticated so tab switches have 0ms Suspense delay
+  useEffect(() => {
+    if (!auth.authenticated) return;
+    void Dashboard.preload();
+    void ChallengePage.preload();
+    void DailyChallengePage.preload();
+    void TimerPage.preload();
+    void SettingsPage.preload();
+  }, [auth.authenticated]);
+
   const updateSettings = useCallback(
     (patch: Partial<AppSettings>) => {
       const next: AppSettings = { ...settingsRef.current, ...patch };
@@ -217,42 +293,46 @@ export function App() {
   // Auth Gate
   if (!auth.authenticated) {
     return (
-      <AuthScreen
-        error={auth.error}
-        notice={auth.notice}
-        onClearFeedback={auth.clearFeedback}
-        onSignIn={async (email, pw) => {
-          hasAutoRoutedRef.current = false;
-          return auth.signInWithEmail(email, pw);
-        }}
-        onSignUp={async (email, pw, name) => {
-          hasAutoRoutedRef.current = false;
-          return auth.signUpWithEmail(email, pw, name);
-        }}
-        onGoogle={async () => {
-          hasAutoRoutedRef.current = false;
-          return auth.signInWithGoogle();
-        }}
-        onLocalPreview={async (name) => {
-          hasAutoRoutedRef.current = false;
-          await auth.enterLocalPreview(name);
-          setShowQuoteIntro(settings.show_quote_on_launch);
-        }}
-      />
+      <Suspense fallback={<ScreenLoading dark />}>
+        <AuthScreen
+          error={auth.error}
+          notice={auth.notice}
+          onClearFeedback={auth.clearFeedback}
+          onSignIn={async (email, pw) => {
+            hasAutoRoutedRef.current = false;
+            return auth.signInWithEmail(email, pw);
+          }}
+          onSignUp={async (email, pw, name) => {
+            hasAutoRoutedRef.current = false;
+            return auth.signUpWithEmail(email, pw, name);
+          }}
+          onGoogle={async () => {
+            hasAutoRoutedRef.current = false;
+            return auth.signInWithGoogle();
+          }}
+          onLocalPreview={async (name) => {
+            hasAutoRoutedRef.current = false;
+            await auth.enterLocalPreview(name);
+            setShowQuoteIntro(settings.show_quote_on_launch);
+          }}
+        />
+      </Suspense>
     );
   }
 
   // Kinetic Quote Entry Screen (on app launch or Alt+Q)
   if (showQuoteIntro) {
     return (
-      <QuoteIntro
-        filter={settings.quote_filter}
-        customQuotes={settings.custom_quotes}
-        dayNumber={data.analytics?.activeDayIndex}
-        totalDays={data.activeChallenge?.total_days}
-        challengeName={data.activeChallenge?.name}
-        onContinue={() => setShowQuoteIntro(false)}
-      />
+      <Suspense fallback={<ScreenLoading dark />}>
+        <QuoteIntro
+          filter={settings.quote_filter}
+          customQuotes={settings.custom_quotes}
+          dayNumber={data.analytics?.activeDayIndex}
+          totalDays={data.activeChallenge?.total_days}
+          challengeName={data.activeChallenge?.name}
+          onContinue={() => setShowQuoteIntro(false)}
+        />
+      </Suspense>
     );
   }
 
@@ -307,6 +387,7 @@ export function App() {
           void cloudSync.triggerSync(true);
         }}
       >
+        <Suspense fallback={<ScreenLoading />}>
         {activeTab === 'dashboard' && (
           <Dashboard
             profile={auth.profile}
@@ -414,8 +495,18 @@ export function App() {
               setActiveTab('dashboard');
               flashToast('Local arena data cleared.');
             }}
+            onDataImported={async (summary) => {
+              const reloadedSettings = loadSettings();
+              settingsRef.current = reloadedSettings;
+              setSettings(reloadedSettings);
+              touchLocalSettingsUpdatedAt();
+              await Promise.all([data.reload(), daily.reload()]);
+              void cloudSync.triggerSync(true);
+              flashToast(summary);
+            }}
           />
         )}
+        </Suspense>
       </AppShell>
 
       {/* Wispr Flow / Duolingo Style Always-On Resizable Floating Widget */}
@@ -459,7 +550,7 @@ export function App() {
 
       {/* Crisp Floating Toast */}
       {toast && (
-        <div className="fixed top-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2 rounded-xl bg-[#111113] text-[#FAF9F7] border border-white/15 shadow-xl text-xs font-medium">
+        <div className="fixed top-16 md:top-5 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] text-center px-4 py-2 rounded-xl bg-[#111113] text-[#FAF9F7] border border-white/15 shadow-xl text-xs font-medium">
           {toast}
         </div>
       )}

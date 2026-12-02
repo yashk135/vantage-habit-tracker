@@ -9,6 +9,7 @@ import {
   getAllChallenges,
   getFocusSessions,
   getLogsByChallenge,
+  nextMonotonicIso,
   saveChallenge,
   saveFocusSession,
   seedDemoChallenge,
@@ -31,6 +32,7 @@ export function useChallengeData(userId: string) {
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = activeId;
   const [logs, setLogs] = useState<DailyLog[]>([]);
+  const logsRef = useRef<DailyLog[]>([]);
   const [sessions, setSessions] = useState<FocusSession[]>([]);
 
   const reload = useCallback(async () => {
@@ -58,17 +60,23 @@ export function useChallengeData(userId: string) {
         allCh[0] ??
         null;
       if (active) {
+        activeIdRef.current = active.id;
         setActiveId(active.id);
         const chLogs = await getLogsByChallenge(active.id);
+        logsRef.current = chLogs;
         setLogs(chLogs);
       } else {
+        activeIdRef.current = null;
         setActiveId(null);
+        logsRef.current = [];
         setLogs([]);
       }
     } catch {
       setChallenges([]);
       setSessions([]);
+      activeIdRef.current = null;
       setActiveId(null);
+      logsRef.current = [];
       setLogs([]);
     } finally {
       setLoading(false);
@@ -99,11 +107,11 @@ export function useChallengeData(userId: string) {
       setChallenges(snapshot.challenges);
       setSessions(snapshot.sessions);
       setActiveId(resolvedId);
-      setLogs(
-        resolvedId
-          ? snapshot.logs.filter((l) => l.challenge_id === resolvedId)
-          : []
-      );
+      const filteredLogs = resolvedId
+        ? snapshot.logs.filter((l) => l.challenge_id === resolvedId)
+        : [];
+      logsRef.current = filteredLogs;
+      setLogs(filteredLogs);
       setLoading(false);
     },
     []
@@ -119,8 +127,10 @@ export function useChallengeData(userId: string) {
   );
 
   const selectChallenge = useCallback(async (id: string) => {
+    activeIdRef.current = id;
     setActiveId(id);
     const chLogs = await getLogsByChallenge(id);
+    logsRef.current = chLogs;
     setLogs(chLogs);
   }, []);
 
@@ -176,7 +186,9 @@ export function useChallengeData(userId: string) {
 
       await saveChallenge(newChallenge);
       setChallenges([newChallenge, ...updatedExisting]);
+      activeIdRef.current = newChallenge.id;
       setActiveId(newChallenge.id);
+      logsRef.current = [];
       setLogs([]);
       return newChallenge;
     },
@@ -189,7 +201,8 @@ export function useChallengeData(userId: string) {
       const dateStr = addDaysISO(activeChallenge.start_date, dayIndex - 1);
       const logId = `${habitId}_${dayIndex}`;
 
-      const existing = logs.find(
+      const currentLogs = logsRef.current;
+      const existing = currentLogs.find(
         (l) => l.habit_id === habitId && l.day_index === dayIndex
       );
       const nextLog: DailyLog = {
@@ -199,26 +212,28 @@ export function useChallengeData(userId: string) {
         day_index: dayIndex,
         date: dateStr,
         completed: !(existing?.completed ?? false),
-        updated_at: new Date().toISOString(),
+        updated_at: nextMonotonicIso(),
       };
 
-      setLogs((prev) => {
-        const filtered = prev.filter(
+      const nextLogs = [
+        ...currentLogs.filter(
           (l) => !(l.habit_id === habitId && l.day_index === dayIndex)
-        );
-        return [...filtered, nextLog];
-      });
+        ),
+        nextLog,
+      ];
+      logsRef.current = nextLogs;
+      setLogs(nextLogs);
 
       await upsertDailyLog(nextLog, userId);
     },
-    [activeChallenge, logs, userId]
+    [activeChallenge, userId]
   );
 
   const toggleNextUncheckedToday = useCallback(async () => {
     if (!activeChallenge || activeChallenge.habits.length === 0) return null;
     const todayIdx = getActiveChallengeDayIndex(activeChallenge);
     const completedIds = new Set(
-      logs
+      logsRef.current
         .filter((l) => l.day_index === todayIdx && l.completed)
         .map((l) => l.habit_id)
     );
@@ -226,7 +241,7 @@ export function useChallengeData(userId: string) {
     if (!nextHabit) return null;
     await toggleHabitDay(nextHabit.id, todayIdx);
     return nextHabit.name;
-  }, [activeChallenge, logs, toggleHabitDay]);
+  }, [activeChallenge, toggleHabitDay]);
 
   const addHabitToActive = useCallback(
     async (habit: Omit<Habit, 'id' | 'challenge_id' | 'sort_order'>) => {
@@ -257,7 +272,9 @@ export function useChallengeData(userId: string) {
         habits: activeChallenge.habits.filter((h) => h.id !== habitId),
       };
       setChallenges((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
-      setLogs((prev) => prev.filter((l) => l.habit_id !== habitId));
+      const nextLogs = logsRef.current.filter((l) => l.habit_id !== habitId);
+      logsRef.current = nextLogs;
+      setLogs(nextLogs);
       await saveChallenge(updated);
       await deleteHabitCloudAndLogs(habitId, activeChallenge.id, userId);
     },
@@ -269,7 +286,7 @@ export function useChallengeData(userId: string) {
     const updated: Challenge = {
       ...activeChallenge,
       status: 'completed',
-      updated_at: new Date().toISOString(),
+      updated_at: nextMonotonicIso(),
     };
     await saveChallenge(updated);
     setChallenges((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
@@ -282,8 +299,11 @@ export function useChallengeData(userId: string) {
       setChallenges(remaining);
       if (activeId === id) {
         const next = remaining[0] ?? null;
+        activeIdRef.current = next?.id ?? null;
         setActiveId(next?.id ?? null);
-        setLogs(next ? await getLogsByChallenge(next.id) : []);
+        const nextLogs = next ? await getLogsByChallenge(next.id) : [];
+        logsRef.current = nextLogs;
+        setLogs(nextLogs);
       }
     },
     [challenges, activeId, userId]
@@ -292,7 +312,9 @@ export function useChallengeData(userId: string) {
   const loadSampleArena = useCallback(async () => {
     const seeded = await seedDemoChallenge(userId);
     setChallenges((prev) => [seeded.challenge, ...prev]);
+    activeIdRef.current = seeded.challenge.id;
     setActiveId(seeded.challenge.id);
+    logsRef.current = seeded.logs;
     setLogs(seeded.logs);
     setSessions((prev) => [...seeded.sessions, ...prev]);
   }, [userId]);

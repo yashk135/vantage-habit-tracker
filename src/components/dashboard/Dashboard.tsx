@@ -84,7 +84,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6">
       {/* Hero Summary Card */}
       <HeroChallengeCard
         challenge={challenge}
@@ -94,15 +94,15 @@ export const Dashboard: React.FC<DashboardProps> = ({
         onOpenShare={() => setShareOpen(true)}
       />
 
-      {/* Row 2: Equal-Height Daily Trend Chart + Self-Duel Today Check-Off */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-stretch">
-        <div className="xl:col-span-7">
+      {/* Row 2: Equal-Height Daily Trend Chart + Self-Duel Today Check-Off (Today's Check-Off first on mobile!) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6 items-stretch">
+        <div className="xl:col-span-7 order-2 xl:order-1">
           <DailyTrendChart
             days={analytics.days}
             winThreshold={challenge.win_threshold}
           />
         </div>
-        <div className="xl:col-span-5">
+        <div className="xl:col-span-5 order-1 xl:order-2">
           <SelfDuelCard
             ghost={analytics.ghost}
             todayDayIndex={analytics.activeDayIndex}
@@ -114,7 +114,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       </div>
 
       {/* Row 3: Balanced 50/50 Top Habits Leaderboard + Arena Heatmap Preview */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-stretch">
         <div className="lg:col-span-6">
           <TopHabitsRank habitStats={analytics.habitStats} />
         </div>
