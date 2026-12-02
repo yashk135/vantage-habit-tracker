@@ -15,7 +15,7 @@ import type {
   ChallengeSubTab,
   ShortcutAction,
 } from './types';
-import { loadSettings, saveSettings } from './lib/storage';
+import { formatDateISO, loadSettings, saveSettings } from './lib/storage';
 import {
   pushSettingsToCloud,
   touchLocalSettingsUpdatedAt,
@@ -24,6 +24,7 @@ import { useAuth } from './hooks/useAuth';
 import { useChallengeData } from './hooks/useChallengeData';
 import { useDailyTasks } from './hooks/useDailyTasks';
 import { useCloudSync } from './hooks/useCloudSync';
+import { useReminders } from './hooks/useReminders';
 import { useTimer } from './hooks/useTimer';
 import { useKeyboard } from './hooks/useKeyboard';
 import { AppShell } from './components/shell/AppShell';
@@ -84,9 +85,8 @@ const SettingsPage = preloadableLazy(() =>
 function ScreenLoading({ dark = false }: { dark?: boolean }) {
   return (
     <div
-      className={`min-h-[45vh] flex items-center justify-center text-xs font-mono-num ${
-        dark ? 'min-h-screen bg-[#111113] text-[#A1A1AA]' : 'text-[var(--text-muted)]'
-      }`}
+      className={`min-h-[45vh] flex items-center justify-center text-xs font-mono-num ${dark ? 'min-h-screen bg-[#111113] text-[#A1A1AA]' : 'text-[var(--text-muted)]'
+        }`}
     >
       Loading view...
     </div>
@@ -238,6 +238,27 @@ export function App() {
     [auth.authenticated, auth.mode, auth.userId]
   );
 
+  const updateReminders = useCallback(
+    (patch: Partial<AppSettings['reminders']>) => {
+      const next: AppSettings = {
+        ...settingsRef.current,
+        reminders: { ...settingsRef.current.reminders, ...patch },
+      };
+      settingsRef.current = next;
+      saveSettings(next);
+      touchLocalSettingsUpdatedAt();
+      setSettings(next);
+      if (
+        auth.authenticated &&
+        auth.mode === 'supabase' &&
+        auth.userId !== 'local-challenger'
+      ) {
+        void pushSettingsToCloud(auth.userId, next);
+      }
+    },
+    [auth.authenticated, auth.mode, auth.userId]
+  );
+
   const bestGhostSeconds = useMemo(() => {
     const conquered = data.sessions.filter((s) => s.status === 'conquered');
     if (conquered.length === 0) return 0;
@@ -280,6 +301,28 @@ export function App() {
   );
 
   useKeyboard(settings.shortcuts, shortcutHandlers, auth.authenticated);
+
+  // Compute next unchecked habit today unconditionally so reminder hook stays above early returns
+  const todayIdx = data.analytics?.activeDayIndex ?? 1;
+  const completedTodayIds = new Set(
+    data.logs
+      .filter((l) => l.day_index === todayIdx && l.completed)
+      .map((l) => l.habit_id)
+  );
+  const nextHabit = data.activeChallenge?.habits
+    .slice()
+    .sort((a, b) => a.sort_order - b.sort_order)
+    .find((h) => !completedTodayIds.has(h.id));
+
+  useReminders({
+    enabled: auth.authenticated,
+    reminders: settings.reminders,
+    activeChallenge: data.activeChallenge,
+    todayAnalysis: data.analytics?.todayAnalysis ?? null,
+    nextHabitName: nextHabit?.name ?? null,
+    dailyTasks: daily.tasks,
+    onNotificationFired: flashToast,
+  });
 
   // Loading state
   if (auth.loading) {
@@ -336,17 +379,6 @@ export function App() {
     );
   }
 
-  // Next unchecked habit today for Floating Widget
-  const todayIdx = data.analytics?.activeDayIndex ?? 1;
-  const completedTodayIds = new Set(
-    data.logs
-      .filter((l) => l.day_index === todayIdx && l.completed)
-      .map((l) => l.habit_id)
-  );
-  const nextHabit = data.activeChallenge?.habits.find(
-    (h) => !completedTodayIds.has(h.id)
-  );
-
   return (
     <>
       <AppShell
@@ -363,9 +395,8 @@ export function App() {
         activeChallengeName={data.activeChallenge?.name}
         dayProgressLabel={
           data.activeChallenge && data.analytics
-            ? `DAY ${data.analytics.activeDayIndex}/${data.activeChallenge.total_days} · ${
-                data.analytics.todayAnalysis?.completion_pct ?? 0
-              }%`
+            ? `DAY ${data.analytics.activeDayIndex}/${data.activeChallenge.total_days} · ${data.analytics.todayAnalysis?.completion_pct ?? 0
+            }%`
             : undefined
         }
         widgetVisible={settings.widget.visible}
@@ -376,39 +407,39 @@ export function App() {
           !cloudSync.isCloudActive
             ? 'local'
             : !cloudSync.online
-            ? 'offline'
-            : cloudSync.syncing
-            ? 'syncing'
-            : cloudSync.syncError
-            ? 'error'
-            : 'synced'
+              ? 'offline'
+              : cloudSync.syncing
+                ? 'syncing'
+                : cloudSync.syncError
+                  ? 'error'
+                  : 'synced'
         }
         onSyncNow={() => {
           void cloudSync.triggerSync(true);
         }}
       >
         <Suspense fallback={<ScreenLoading />}>
-        {activeTab === 'dashboard' && (
-          <Dashboard
-            profile={auth.profile}
-            challenge={data.activeChallenge}
-            logs={data.logs}
-            analytics={data.analytics}
-            onToggleHabitDay={data.toggleHabitDay}
-            onGoToChallenge={(sub) => {
-              if (sub) setChallengeSubTab(sub);
-              setCreatingChallenge(!data.activeChallenge);
-              setActiveTab('challenge');
-            }}
-            onLoadSampleArena={async () => {
-              await data.loadSampleArena();
-              void cloudSync.triggerSync(true);
-              setChallengeSubTab('matrix');
-              setActiveTab('challenge');
-              flashToast('Sample Protocol created — opened in Challenge Arena.');
-            }}
-          />
-        )}
+          {activeTab === 'dashboard' && (
+            <Dashboard
+              profile={auth.profile}
+              challenge={data.activeChallenge}
+              logs={data.logs}
+              analytics={data.analytics}
+              onToggleHabitDay={data.toggleHabitDay}
+              onGoToChallenge={(sub) => {
+                if (sub) setChallengeSubTab(sub);
+                setCreatingChallenge(!data.activeChallenge);
+                setActiveTab('challenge');
+              }}
+              onLoadSampleArena={async () => {
+                await data.loadSampleArena();
+                void cloudSync.triggerSync(true);
+                setChallengeSubTab('matrix');
+                setActiveTab('challenge');
+                flashToast('Sample Protocol created — opened in Challenge Arena.');
+              }}
+            />
+          )}
 
         {activeTab === 'challenge' && (
           <ChallengePage
@@ -430,41 +461,43 @@ export function App() {
             }}
             onToggleHabitDay={data.toggleHabitDay}
             onAddHabit={data.addHabitToActive}
+            onUpdateHabit={data.updateHabitInActive}
+            onReorderHabit={data.reorderHabitInActive}
             onRemoveHabit={data.removeHabitFromActive}
             onCompleteChallenge={data.completeActiveChallenge}
           />
         )}
 
-        {activeTab === 'daily_challenge' && (
-          <DailyChallengePage
-            tasks={daily.tasks}
-            tasksByDate={daily.tasksByDate}
-            onAddTask={daily.addTask}
-            onToggleTask={daily.toggleTask}
-            onRenameTask={daily.renameTask}
-            onDeleteTask={daily.deleteTask}
-            onCopyFromPreviousDay={async (dt) => {
-              const count = await daily.copyFromPreviousDay(dt);
-              if (count > 0) {
-                flashToast(`Copied ${count} task(s) from previous day.`);
-              } else {
-                flashToast('No uncopied tasks on previous day.');
-              }
-              return count;
-            }}
-          />
-        )}
+          {activeTab === 'daily_challenge' && (
+            <DailyChallengePage
+              tasks={daily.tasks}
+              tasksByDate={daily.tasksByDate}
+              onAddTask={daily.addTask}
+              onToggleTask={daily.toggleTask}
+              onRenameTask={daily.renameTask}
+              onDeleteTask={daily.deleteTask}
+              onCopyFromPreviousDay={async (dt) => {
+                const count = await daily.copyFromPreviousDay(dt);
+                if (count > 0) {
+                  flashToast(`Copied ${count} task(s) from previous day.`);
+                } else {
+                  flashToast('No uncopied tasks on previous day.');
+                }
+                return count;
+              }}
+            />
+          )}
 
-        {activeTab === 'timer' && (
-          <TimerPage
-            challenge={data.activeChallenge}
-            sessions={data.sessions}
-            soundscape={settings.soundscape}
-            onChangeSoundscape={(s) => updateSettings({ soundscape: s })}
-            onSessionFinished={data.recordFocusSession}
-            timerController={timer}
-          />
-        )}
+          {activeTab === 'timer' && (
+            <TimerPage
+              challenge={data.activeChallenge}
+              sessions={data.sessions}
+              soundscape={settings.soundscape}
+              onChangeSoundscape={(s) => updateSettings({ soundscape: s })}
+              onSessionFinished={data.recordFocusSession}
+              timerController={timer}
+            />
+          )}
 
         {activeTab === 'settings' && (
           <SettingsPage
@@ -476,6 +509,20 @@ export function App() {
             onUpdateProfile={auth.updateProfile}
             onUpdateSettings={updateSettings}
             onUpdateWidget={updateWidget}
+            onUpdateReminders={updateReminders}
+            reminderContext={{
+              activeDayIndex: data.analytics?.activeDayIndex,
+              totalDays: data.activeChallenge?.total_days,
+              winThreshold: data.activeChallenge?.win_threshold ?? 80,
+              doneToday: data.analytics?.todayAnalysis?.habits_done ?? 0,
+              totalToday: data.analytics?.todayAnalysis?.habits_total ?? 0,
+              completionPct: data.analytics?.todayAnalysis?.completion_pct ?? 0,
+              todayStatus: data.analytics?.todayAnalysis?.status,
+              nextHabitName: nextHabit?.name ?? null,
+              pendingDailyTasksCount: daily.tasks.filter(
+                (t) => t.date === formatDateISO(new Date()) && !t.completed
+              ).length,
+            }}
             onDeleteChallenge={data.removeChallenge}
             onLoadSampleArena={async () => {
               await data.loadSampleArena();

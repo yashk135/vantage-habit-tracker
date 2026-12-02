@@ -1,14 +1,27 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Calendar, Check, Lock, Search, Trash2 } from 'lucide-react';
-import type {
-  CategoryName,
-  Challenge,
-  DailyLog,
-  DayAnalysis,
-  HabitStats,
-  WeekSummary,
+import {
+  ArrowDown,
+  ArrowUp,
+  Calendar,
+  Check,
+  Lock,
+  Pencil,
+  Search,
+  Trash2,
+} from 'lucide-react';
+import {
+  PRESET_HABIT_CATEGORIES,
+  type CategoryName,
+  type Challenge,
+  type DailyLog,
+  type DayAnalysis,
+  type Habit,
+  type HabitStats,
+  type WeekSummary,
 } from '../../types';
 import { buildCompletedSet } from '../../lib/analytics';
+import { Button } from '../ui/Button';
+import { Modal } from '../ui/Modal';
 import { WeekDonutStrip } from './WeekDonutStrip';
 import { HabitQuickAdd } from './HabitQuickAdd';
 
@@ -35,6 +48,16 @@ interface MatrixViewProps {
     target_goal: number;
     exempt_rest_days: boolean;
   }) => Promise<void>;
+  onUpdateHabit: (
+    habitId: string,
+    patch: {
+      name: string;
+      category: CategoryName;
+      target_goal: number;
+      exempt_rest_days: boolean;
+    }
+  ) => Promise<void>;
+  onReorderHabit: (habitId: string, direction: 'up' | 'down') => Promise<void>;
   onRemoveHabit: (habitId: string) => Promise<void>;
 }
 
@@ -47,10 +70,65 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
   activeDayIndex,
   onToggle,
   onAddHabit,
+  onUpdateHabit,
+  onReorderHabit,
   onRemoveHabit,
 }) => {
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [habitFilter, setHabitFilter] = useState('');
+  const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editPreset, setEditPreset] = useState<string>('Skill');
+  const [editCustomCat, setEditCustomCat] = useState('');
+  const [editGoalStr, setEditGoalStr] = useState<string>(
+    String(challenge.total_days)
+  );
+  const [editExemptRest, setEditExemptRest] = useState<boolean>(false);
+  const [savingEdit, setSavingEdit] = useState(false);
+
+  const openEditModal = (h: Habit) => {
+    setEditingHabit(h);
+    setEditName(h.name);
+    if (PRESET_HABIT_CATEGORIES.includes(h.category)) {
+      setEditPreset(h.category);
+      setEditCustomCat('');
+    } else {
+      setEditPreset('Custom');
+      setEditCustomCat(h.category);
+    }
+    setEditGoalStr(String(h.target_goal || challenge.total_days));
+    setEditExemptRest(Boolean(h.exempt_rest_days));
+  };
+
+  const closeEditModal = () => {
+    setEditingHabit(null);
+    setSavingEdit(false);
+  };
+
+  const handleSaveEdit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!editingHabit) return;
+    const trimmed = editName.trim();
+    if (!trimmed) return;
+    const category =
+      editPreset === 'Custom' ? editCustomCat.trim() || 'Custom' : editPreset;
+    const parsedGoal = Number.parseInt(editGoalStr, 10);
+    const clampedGoal = Number.isFinite(parsedGoal)
+      ? Math.max(1, Math.min(challenge.total_days, parsedGoal))
+      : challenge.total_days;
+    setSavingEdit(true);
+    try {
+      await onUpdateHabit(editingHabit.id, {
+        name: trimmed,
+        category,
+        target_goal: clampedGoal,
+        exempt_rest_days: editExemptRest,
+      });
+      closeEditModal();
+    } finally {
+      setSavingEdit(false);
+    }
+  };
 
   const completedSet = useMemo(() => buildCompletedSet(logs), [logs]);
 
@@ -147,7 +225,7 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
               <tr className="border-b border-[var(--border-stone)] bg-[var(--bg-surface-muted)]">
                 <th
                   rowSpan={4}
-                  className="sticky left-0 z-30 bg-[var(--bg-surface-muted)] border-r border-[var(--border-stone)] px-2.5 py-2 md:px-4 md:py-3 text-left min-w-[132px] max-w-[132px] md:min-w-[210px] md:max-w-none align-bottom"
+                  className="sticky left-0 z-30 bg-[var(--bg-surface-muted)] border-r border-[var(--border-stone)] px-2.5 py-2 md:px-4 md:py-3 text-left min-w-[132px] max-w-[132px] md:min-w-[235px] md:max-w-none align-bottom"
                 >
                   <div className="font-mono-num text-[9px] md:text-[10px] uppercase tracking-widest text-[var(--text-muted)]">
                     Daily Protocol
@@ -187,9 +265,8 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                   <th
                     key={w.week_number}
                     colSpan={w.days.length}
-                    className={`border-r border-[var(--border-stone)] px-2 py-1 md:py-1.5 text-center font-mono-num text-[10px] font-semibold tracking-wider uppercase ${
-                      WEEK_BAND_COLORS[w.color_token]
-                    }`}
+                    className={`border-r border-[var(--border-stone)] px-2 py-1 md:py-1.5 text-center font-mono-num text-[10px] font-semibold tracking-wider uppercase ${WEEK_BAND_COLORS[w.color_token]
+                      }`}
                   >
                     {w.label} ({w.completion_pct}%)
                   </th>
@@ -201,11 +278,10 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                 {days.map((d) => (
                   <th
                     key={`dn-${d.day_index}`}
-                    className={`w-[38px] min-w-[38px] md:w-10 md:min-w-[40px] border-r border-[var(--border-stone)] py-1 text-center font-mono-num text-[10px] ${
-                      d.day_index === activeDayIndex
-                        ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-bold'
-                        : 'text-[var(--text-subtle)] font-normal'
-                    }`}
+                    className={`w-[38px] min-w-[38px] md:w-10 md:min-w-[40px] border-r border-[var(--border-stone)] py-1 text-center font-mono-num text-[10px] ${d.day_index === activeDayIndex
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent-text)] font-bold'
+                      : 'text-[var(--text-subtle)] font-normal'
+                      }`}
                   >
                     {d.day_index}
                   </th>
@@ -218,13 +294,12 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                   <th
                     key={`dt-${d.day_index}`}
                     title={d.date}
-                    className={`w-[38px] min-w-[38px] md:w-10 md:min-w-[40px] border-r border-[var(--border-stone)] py-1 md:py-1.5 text-center leading-tight ${
-                      d.day_index === activeDayIndex
-                        ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
-                        : d.is_rest_day
+                    className={`w-[38px] min-w-[38px] md:w-10 md:min-w-[40px] border-r border-[var(--border-stone)] py-1 md:py-1.5 text-center leading-tight ${d.day_index === activeDayIndex
+                      ? 'bg-[var(--accent-soft)] text-[var(--accent-text)]'
+                      : d.is_rest_day
                         ? 'bg-[var(--bg-surface-muted)] text-[var(--text-subtle)]'
                         : 'text-[var(--text-muted)]'
-                    }`}
+                      }`}
                   >
                     <div className="font-mono-num text-[10px] font-semibold">
                       {d.day_of_month}
@@ -238,23 +313,26 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
             </thead>
 
             <tbody>
-              {filteredHabitStats.map((stat) => {
+              {filteredHabitStats.map((stat, idx) => {
                 const h = stat.habit;
+                const canReorder = !habitFilter.trim() && filteredHabitStats.length > 1;
                 return (
                   <tr
                     key={h.id}
                     className="border-b border-[var(--border-stone)] hover:bg-[var(--bg-surface-muted)]/60 transition-colors group"
                   >
-                    {/* Sticky Left Habit Title */}
+                    {/* Sticky Left Habit Title + Inline Edit & Reorder */}
                     <td className="sticky left-0 z-10 bg-[var(--bg-surface)] group-hover:bg-[var(--bg-surface-muted)] border-r border-[var(--border-stone)] px-2.5 py-2 md:px-4 md:py-2.5 max-w-[132px] md:max-w-none">
-                      <div className="flex items-start md:items-center justify-between gap-1 md:gap-2">
+                      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-1 md:gap-2">
                         <div className="min-w-0">
-                          <div
-                            className="font-medium text-[11px] md:text-xs leading-snug text-[var(--text-ink)] line-clamp-2 md:line-clamp-none md:truncate md:max-w-[160px]"
-                            title={h.name}
+                          <button
+                            type="button"
+                            onClick={() => openEditModal(h)}
+                            className="block w-full text-left font-medium text-[11px] md:text-xs leading-snug text-[var(--text-ink)] hover:text-[var(--accent-text)] transition-colors line-clamp-2 md:line-clamp-none md:truncate md:max-w-[155px] cursor-pointer"
+                            title={`Edit "${h.name}"`}
                           >
                             {h.name}
-                          </div>
+                          </button>
                           {/* Mobile inline compact metrics (since Analytics column is hidden on < md) */}
                           <div className="md:hidden font-mono-num text-[9px] text-[var(--text-subtle)] mt-0.5 flex items-center gap-1 whitespace-nowrap">
                             <span className="truncate max-w-[54px]">{h.category}</span>
@@ -268,18 +346,66 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                           {/* Desktop original subtitle */}
                           <div className="hidden md:block font-mono-num text-[10px] text-[var(--text-subtle)]">
                             {h.category} · Goal {h.target_goal}d
+                            {h.exempt_rest_days ? ' · Rest exempt' : ''}
                           </div>
                         </div>
-                        {challenge.habits.length > 1 && (
+
+                        <div className="flex items-center gap-0.5 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity shrink-0">
+                          {challenge.habits.length > 1 && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={!canReorder || idx === 0}
+                                onClick={() => void onReorderHabit(h.id, 'up')}
+                                className="p-0.5 md:p-1 rounded text-[var(--text-subtle)] hover:text-[var(--text-ink)] disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
+                                aria-label={`Move ${h.name} up`}
+                                title={
+                                  canReorder
+                                    ? 'Move habit up'
+                                    : 'Clear filter to reorder'
+                                }
+                              >
+                                <ArrowUp className="w-3 h-3" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={
+                                  !canReorder || idx === filteredHabitStats.length - 1
+                                }
+                                onClick={() => void onReorderHabit(h.id, 'down')}
+                                className="p-0.5 md:p-1 rounded text-[var(--text-subtle)] hover:text-[var(--text-ink)] disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
+                                aria-label={`Move ${h.name} down`}
+                                title={
+                                  canReorder
+                                    ? 'Move habit down'
+                                    : 'Clear filter to reorder'
+                                }
+                              >
+                                <ArrowDown className="w-3 h-3" />
+                              </button>
+                            </>
+                          )}
                           <button
                             type="button"
-                            onClick={() => onRemoveHabit(h.id)}
-                            className="opacity-70 md:opacity-0 md:group-hover:opacity-100 p-0.5 md:p-1 rounded text-[var(--text-subtle)] hover:text-[var(--danger)] transition-opacity cursor-pointer shrink-0"
-                            title="Delete habit"
+                            onClick={() => openEditModal(h)}
+                            className="p-0.5 md:p-1 rounded text-[var(--text-subtle)] hover:text-[var(--accent-text)] cursor-pointer"
+                            aria-label={`Edit ${h.name}`}
+                            title="Edit habit details"
                           >
-                            <Trash2 className="w-3 h-3 md:w-3.5 md:h-3.5" />
+                            <Pencil className="w-3 h-3" />
                           </button>
-                        )}
+                          {challenge.habits.length > 1 && (
+                            <button
+                              type="button"
+                              onClick={() => onRemoveHabit(h.id)}
+                              className="p-0.5 md:p-1 rounded text-[var(--text-subtle)] hover:text-[var(--danger)] cursor-pointer"
+                              aria-label={`Delete ${h.name}`}
+                              title="Delete habit"
+                            >
+                              <Trash2 className="w-3 h-3 md:w-3.5 md:h-3.5" />
+                            </button>
+                          )}
+                        </div>
                       </div>
                     </td>
 
@@ -293,30 +419,28 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                       return (
                         <td
                           key={`${h.id}_${d.day_index}`}
-                          className={`border-r border-[var(--border-stone)] p-1 text-center ${
-                            d.day_index === activeDayIndex
-                              ? 'bg-[var(--accent-soft)]/45'
-                              : d.is_rest_day
+                          className={`border-r border-[var(--border-stone)] p-1 text-center ${d.day_index === activeDayIndex
+                            ? 'bg-[var(--accent-soft)]/45'
+                            : d.is_rest_day
                               ? 'bg-[var(--bg-surface-muted)]/70'
                               : ''
-                          }`}
+                            }`}
                         >
                           <button
                             type="button"
                             disabled={isLocked || d.is_future}
                             onClick={() => onToggle(h.id, d.day_index)}
                             title={`Day ${d.day_index} (${d.date}) — ${h.name}`}
-                            className={`w-6 h-6 mx-auto rounded-md flex items-center justify-center border transition-all ${
-                              checked
-                                ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-2xs'
-                                : exempt
+                            className={`w-6 h-6 mx-auto rounded-md flex items-center justify-center border transition-all ${checked
+                              ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-2xs'
+                              : exempt
                                 ? 'bg-transparent border-dashed border-[var(--border-stone-strong)] text-[var(--text-subtle)]'
                                 : d.is_future
-                                ? 'bg-transparent border-[var(--border-stone)]/60 opacity-45 cursor-not-allowed'
-                                : isLocked
-                                ? 'bg-[var(--bg-surface-muted)] border-[var(--border-stone)] opacity-60 cursor-not-allowed'
-                                : 'bg-[var(--bg-surface)] border-[var(--border-stone-strong)] hover:border-[var(--accent)] cursor-pointer'
-                            }`}
+                                  ? 'bg-transparent border-[var(--border-stone)]/60 opacity-45 cursor-not-allowed'
+                                  : isLocked
+                                    ? 'bg-[var(--bg-surface-muted)] border-[var(--border-stone)] opacity-60 cursor-not-allowed'
+                                    : 'bg-[var(--bg-surface)] border-[var(--border-stone-strong)] hover:border-[var(--accent)] cursor-pointer'
+                              }`}
                           >
                             {checked ? (
                               <Check className="w-3.5 h-3.5 stroke-[2.5]" />
@@ -360,13 +484,12 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                 {days.map((d) => (
                   <td
                     key={`score-${d.day_index}`}
-                    className={`border-r border-[var(--border-stone)] py-2 text-center ${
-                      d.is_future
-                        ? 'text-[var(--text-subtle)]'
-                        : d.status === 'won'
+                    className={`border-r border-[var(--border-stone)] py-2 text-center ${d.is_future
+                      ? 'text-[var(--text-subtle)]'
+                      : d.status === 'won'
                         ? 'text-[var(--accent-text)] font-semibold'
                         : 'text-[var(--text-muted)]'
-                    }`}
+                      }`}
                   >
                     {d.is_future ? '—' : `${d.completion_pct}%`}
                   </td>
@@ -386,6 +509,139 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
         onAddHabit={onAddHabit}
         placeholder="Add habit to this challenge..."
       />
+
+      {/* Inline Edit Habit Modal */}
+      <Modal
+        open={Boolean(editingHabit)}
+        onClose={closeEditModal}
+        title="Edit Habit"
+        maxWidth="max-w-md"
+      >
+        <form onSubmit={handleSaveEdit} className="space-y-4">
+          <div>
+            <label
+              htmlFor="edit-habit-name"
+              className="block text-xs font-medium text-[var(--text-muted)] mb-1.5"
+            >
+              Habit Name
+            </label>
+            <input
+              id="edit-habit-name"
+              type="text"
+              value={editName}
+              onChange={(e) => setEditName(e.target.value)}
+              placeholder="e.g. Read 25 Pages"
+              className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-stone)] focus:outline-none focus:border-[var(--accent)]"
+              autoFocus
+              required
+            />
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label
+                htmlFor="edit-habit-category"
+                className="block text-xs font-medium text-[var(--text-muted)] mb-1.5"
+              >
+                Category
+              </label>
+              <select
+                id="edit-habit-category"
+                value={editPreset}
+                onChange={(e) => setEditPreset(e.target.value)}
+                className="w-full px-3 py-2.5 text-xs font-medium rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-stone)] focus:outline-none focus:border-[var(--accent)]"
+              >
+                {PRESET_HABIT_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+                <option value="Custom">Custom</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="edit-habit-goal"
+                className="block text-xs font-medium text-[var(--text-muted)] mb-1.5"
+              >
+                Target Goal (of {challenge.total_days}d)
+              </label>
+              <input
+                id="edit-habit-goal"
+                type="number"
+                min={1}
+                max={challenge.total_days}
+                value={editGoalStr}
+                onChange={(e) => setEditGoalStr(e.target.value)}
+                onBlur={() => {
+                  const parsed = Number.parseInt(editGoalStr, 10);
+                  const safe = Number.isFinite(parsed)
+                    ? Math.max(1, Math.min(challenge.total_days, parsed))
+                    : challenge.total_days;
+                  setEditGoalStr(String(safe));
+                }}
+                className="w-full px-3 py-2.5 text-sm font-mono-num rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-stone)] focus:outline-none focus:border-[var(--accent)]"
+              />
+            </div>
+          </div>
+
+          {editPreset === 'Custom' && (
+            <div>
+              <label
+                htmlFor="edit-habit-custom-cat"
+                className="block text-xs font-medium text-[var(--text-muted)] mb-1.5"
+              >
+                Custom Category Label
+              </label>
+              <input
+                id="edit-habit-custom-cat"
+                type="text"
+                value={editCustomCat}
+                onChange={(e) => setEditCustomCat(e.target.value)}
+                placeholder="e.g. Sprint, Career, Deep Work"
+                className="w-full px-3.5 py-2 text-sm rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--accent)] focus:outline-none"
+              />
+            </div>
+          )}
+
+          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-stone)] text-xs cursor-pointer">
+            <input
+              type="checkbox"
+              checked={editExemptRest}
+              onChange={(e) => setEditExemptRest(e.target.checked)}
+              className="mt-0.5 accent-[var(--accent)]"
+            />
+            <div>
+              <div className="font-semibold text-[var(--text-ink)]">
+                Exempt on scheduled rest days
+              </div>
+              <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
+                Optional on rest days — skipping won&apos;t hurt your daily score percentage.
+              </div>
+            </div>
+          </label>
+
+          <div className="flex items-center justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={closeEditModal}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="submit"
+              variant="primary"
+              size="sm"
+              disabled={savingEdit || !editName.trim()}
+            >
+              {savingEdit ? 'Saving...' : 'Save Changes'}
+            </Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 };

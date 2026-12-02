@@ -44,6 +44,7 @@ interface SyncableSettingsPayload {
   shortcuts?: AppSettings['shortcuts'];
   widget_visible?: boolean;
   widget_opacity?: number;
+  reminders?: AppSettings['reminders'];
   updated_at?: string;
 }
 
@@ -380,6 +381,7 @@ function buildSettingsPayload(
     shortcuts: settings.shortcuts,
     widget_visible: settings.widget.visible,
     widget_opacity: settings.widget.opacity,
+    reminders: settings.reminders,
     updated_at: updatedAt,
   };
 }
@@ -415,6 +417,9 @@ function applyCloudSettingsPayload(
           ? payload.widget_opacity
           : local.widget.opacity,
     },
+    reminders: payload.reminders
+      ? { ...local.reminders, ...payload.reminders }
+      : local.reminders,
   };
 }
 

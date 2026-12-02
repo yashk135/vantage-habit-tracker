@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Challenge, DailyLog, FocusSession, Habit } from '../types';
+import type {
+  CategoryName,
+  Challenge,
+  DailyLog,
+  FocusSession,
+  Habit,
+} from '../types';
 import {
   addDaysISO,
   deleteChallengeById,
@@ -28,6 +34,8 @@ import {
 export function useChallengeData(userId: string) {
   const [loading, setLoading] = useState(true);
   const [challenges, setChallenges] = useState<Challenge[]>([]);
+  const challengesRef = useRef<Challenge[]>([]);
+  challengesRef.current = challenges;
   const [activeId, setActiveId] = useState<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
   activeIdRef.current = activeId;
@@ -237,7 +245,10 @@ export function useChallengeData(userId: string) {
         .filter((l) => l.day_index === todayIdx && l.completed)
         .map((l) => l.habit_id)
     );
-    const nextHabit = activeChallenge.habits.find((h) => !completedIds.has(h.id));
+    const nextHabit = activeChallenge.habits
+      .slice()
+      .sort((a, b) => a.sort_order - b.sort_order)
+      .find((h) => !completedIds.has(h.id));
     if (!nextHabit) return null;
     await toggleHabitDay(nextHabit.id, todayIdx);
     return nextHabit.name;
@@ -245,38 +256,148 @@ export function useChallengeData(userId: string) {
 
   const addHabitToActive = useCallback(
     async (habit: Omit<Habit, 'id' | 'challenge_id' | 'sort_order'>) => {
-      if (!activeChallenge) return;
+      const target =
+        challengesRef.current.find((c) => c.id === activeIdRef.current) ??
+        activeChallenge;
+      if (!target) return;
+      const maxOrder = target.habits.reduce(
+        (m, h) => Math.max(m, h.sort_order),
+        -1
+      );
       const next: Habit = {
         ...habit,
         id: generateId(),
-        challenge_id: activeChallenge.id,
-        sort_order: activeChallenge.habits.length,
+        challenge_id: target.id,
+        sort_order: maxOrder + 1,
       };
       const updated: Challenge = {
-        ...activeChallenge,
-        updated_at: new Date().toISOString(),
-        habits: [...activeChallenge.habits, next],
+        ...target,
+        updated_at: nextMonotonicIso(),
+        habits: [...target.habits, next],
       };
+      const nextList = challengesRef.current.map((c) =>
+        c.id === updated.id ? updated : c
+      );
+      challengesRef.current = nextList;
+      setChallenges(nextList);
       await saveChallenge(updated);
-      setChallenges((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+    },
+    [activeChallenge]
+  );
+
+  const updateHabitInActive = useCallback(
+    async (
+      habitId: string,
+      patch: {
+        name: string;
+        category: CategoryName;
+        target_goal: number;
+        exempt_rest_days: boolean;
+      }
+    ) => {
+      const target =
+        challengesRef.current.find((c) => c.id === activeIdRef.current) ??
+        activeChallenge;
+      if (!target) return;
+      const trimmedName = patch.name.trim();
+      if (!trimmedName) return;
+      const trimmedCat = patch.category.trim() || 'Skill';
+      const goalNum = Number.isFinite(patch.target_goal)
+        ? Math.round(patch.target_goal)
+        : target.total_days;
+      const clampedGoal = Math.max(1, Math.min(target.total_days, goalNum));
+
+      const updated: Challenge = {
+        ...target,
+        updated_at: nextMonotonicIso(),
+        habits: target.habits.map((h) =>
+          h.id === habitId
+            ? {
+                ...h,
+                name: trimmedName,
+                category: trimmedCat,
+                target_goal: clampedGoal,
+                exempt_rest_days: Boolean(patch.exempt_rest_days),
+              }
+            : h
+        ),
+      };
+      const nextList = challengesRef.current.map((c) =>
+        c.id === updated.id ? updated : c
+      );
+      challengesRef.current = nextList;
+      setChallenges(nextList);
+      await saveChallenge(updated);
+    },
+    [activeChallenge]
+  );
+
+  const reorderHabitInActive = useCallback(
+    async (habitId: string, direction: 'up' | 'down') => {
+      const target =
+        challengesRef.current.find((c) => c.id === activeIdRef.current) ??
+        activeChallenge;
+      if (!target || target.habits.length < 2) return;
+
+      const ordered = target.habits
+        .slice()
+        .sort((a, b) => a.sort_order - b.sort_order);
+      const index = ordered.findIndex((h) => h.id === habitId);
+      if (index === -1) return;
+
+      const swapIndex = direction === 'up' ? index - 1 : index + 1;
+      if (swapIndex < 0 || swapIndex >= ordered.length) return;
+
+      const swapped = ordered.slice();
+      const [moved] = swapped.splice(index, 1);
+      swapped.splice(swapIndex, 0, moved);
+
+      const normalized = swapped.map((h, i) => ({
+        ...h,
+        sort_order: i,
+      }));
+
+      const updated: Challenge = {
+        ...target,
+        updated_at: nextMonotonicIso(),
+        habits: normalized,
+      };
+      const nextList = challengesRef.current.map((c) =>
+        c.id === updated.id ? updated : c
+      );
+      challengesRef.current = nextList;
+      setChallenges(nextList);
+      await saveChallenge(updated);
     },
     [activeChallenge]
   );
 
   const removeHabitFromActive = useCallback(
     async (habitId: string) => {
-      if (!activeChallenge) return;
+      const target =
+        challengesRef.current.find((c) => c.id === activeIdRef.current) ??
+        activeChallenge;
+      if (!target) return;
+      const remaining = target.habits
+        .filter((h) => h.id !== habitId)
+        .slice()
+        .sort((a, b) => a.sort_order - b.sort_order)
+        .map((h, i) => ({ ...h, sort_order: i }));
       const updated: Challenge = {
-        ...activeChallenge,
-        updated_at: new Date().toISOString(),
-        habits: activeChallenge.habits.filter((h) => h.id !== habitId),
+        ...target,
+        updated_at: nextMonotonicIso(),
+        habits: remaining,
       };
-      setChallenges((prev) => prev.map((c) => (c.id === updated.id ? updated : c)));
+      const nextList = challengesRef.current.map((c) =>
+        c.id === updated.id ? updated : c
+      );
+      challengesRef.current = nextList;
+      setChallenges(nextList);
       const nextLogs = logsRef.current.filter((l) => l.habit_id !== habitId);
       logsRef.current = nextLogs;
       setLogs(nextLogs);
       await saveChallenge(updated);
-      await deleteHabitCloudAndLogs(habitId, activeChallenge.id, userId);
+      await deleteHabitCloudAndLogs(habitId, target.id, userId);
     },
     [activeChallenge, userId]
   );
@@ -377,6 +498,8 @@ export function useChallengeData(userId: string) {
     toggleHabitDay,
     toggleNextUncheckedToday,
     addHabitToActive,
+    updateHabitInActive,
+    reorderHabitInActive,
     removeHabitFromActive,
     completeActiveChallenge,
     removeChallenge,

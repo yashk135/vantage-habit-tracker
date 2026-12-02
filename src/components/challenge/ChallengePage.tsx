@@ -51,6 +51,16 @@ interface ChallengePageProps {
     target_goal: number;
     exempt_rest_days: boolean;
   }) => Promise<void>;
+  onUpdateHabit: (
+    habitId: string,
+    patch: {
+      name: string;
+      category: CategoryName;
+      target_goal: number;
+      exempt_rest_days: boolean;
+    }
+  ) => Promise<void>;
+  onReorderHabit: (habitId: string, direction: 'up' | 'down') => Promise<void>;
   onRemoveHabit: (habitId: string) => Promise<void>;
   onCompleteChallenge: () => Promise<void>;
 }
@@ -68,6 +78,8 @@ export const ChallengePage: React.FC<ChallengePageProps> = ({
   onCreateChallenge,
   onToggleHabitDay,
   onAddHabit,
+  onUpdateHabit,
+  onReorderHabit,
   onRemoveHabit,
   onCompleteChallenge,
 }) => {
@@ -173,6 +185,8 @@ export const ChallengePage: React.FC<ChallengePageProps> = ({
           activeDayIndex={analytics.activeDayIndex}
           onToggle={onToggleHabitDay}
           onAddHabit={onAddHabit}
+          onUpdateHabit={onUpdateHabit}
+          onReorderHabit={onReorderHabit}
           onRemoveHabit={onRemoveHabit}
         />
       ) : (

@@ -1,5 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Bell,
+  BellRing,
   Check,
   Cloud,
   Copy,
@@ -9,11 +11,14 @@ import {
   Keyboard,
   KeyRound,
   LogOut,
+  Moon,
   Palette,
   PictureInPicture2,
   Plus,
   RefreshCw,
+  ShieldAlert,
   Sparkles,
+  Sun,
   Trash2,
   Upload,
   User,
@@ -31,6 +36,16 @@ import type {
   ThemeMode,
 } from '../../types';
 import { BUILTIN_QUOTES, CATEGORY_LABELS, getNextQuote } from '../../lib/quotes';
+import {
+  buildNightPreviewMessage,
+  buildReminderMessage,
+  formatTimeDisplay,
+  getNotificationPermission,
+  requestNotificationPermission,
+  showAppNotification,
+  type NotificationPermissionState,
+  type ReminderContext,
+} from '../../lib/notifications';
 import {
   exportAllDataJSON,
   generateId,
@@ -56,6 +71,8 @@ interface SettingsPageProps {
   onUpdateProfile: (patch: Partial<Profile>) => Promise<void>;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onUpdateWidget: (patch: Partial<AppSettings['widget']>) => void;
+  onUpdateReminders: (patch: Partial<AppSettings['reminders']>) => void;
+  reminderContext: ReminderContext;
   onDeleteChallenge: (id: string) => Promise<void>;
   onLoadSampleArena: () => Promise<void>;
   onTriggerQuote: () => void;
@@ -64,7 +81,13 @@ interface SettingsPageProps {
   onDataImported?: (summary: string) => Promise<void>;
 }
 
-type SettingsSection = 'profile' | 'appearance' | 'quotes' | 'widget' | 'data';
+type SettingsSection =
+  | 'profile'
+  | 'appearance'
+  | 'quotes'
+  | 'widget'
+  | 'reminders'
+  | 'data';
 
 const SHORTCUT_DESCRIPTIONS: Record<ShortcutAction, string> = {
   command_palette: 'Command Palette',
@@ -84,6 +107,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   onUpdateProfile,
   onUpdateSettings,
   onUpdateWidget,
+  onUpdateReminders,
+  reminderContext,
   onDeleteChallenge,
   onLoadSampleArena,
   onTriggerQuote,
@@ -94,6 +119,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [section, setSection] = useState<SettingsSection>('profile');
   const importInputRef = useRef<HTMLInputElement | null>(null);
   const [importFeedback, setImportFeedback] = useState<{
+    type: 'ok' | 'err';
+    text: string;
+  } | null>(null);
+  const [notifPermission, setNotifPermission] =
+    useState<NotificationPermissionState>(() => getNotificationPermission());
+  const [notifFeedback, setNotifFeedback] = useState<{
     type: 'ok' | 'err';
     text: string;
   } | null>(null);
@@ -229,6 +260,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             { id: 'appearance', label: 'Appearance', icon: Palette },
             { id: 'quotes', label: 'Quotes', icon: Flame },
             { id: 'widget', label: 'Widget & Shortcuts', icon: PictureInPicture2 },
+            { id: 'reminders', label: 'Reminders', icon: Bell },
             { id: 'data', label: 'Data & Account', icon: Database },
           ] as {
             id: SettingsSection;
@@ -835,6 +867,379 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
           </div>
         </div>
       )}
+
+      {/* 5. Custom Morning / Night Reminders & Midnight Streak Alert */}
+      {section === 'reminders' && (() => {
+        const previewNight = buildNightPreviewMessage(
+          settings.reminders,
+          reminderContext
+        );
+        const previewMorning = buildReminderMessage(
+          'morning',
+          settings.reminders.morning_time,
+          8 * 60,
+          reminderContext.totalToday > 0
+            ? reminderContext
+            : {
+                activeDayIndex: 18,
+                totalDays: 60,
+                winThreshold: 80,
+                doneToday: 0,
+                totalToday: 6,
+                completionPct: 0,
+                todayStatus: 'today',
+                nextHabitName: 'Wake at 05:30 AM',
+                pendingDailyTasksCount: 0,
+              }
+        );
+        const previewStreak = buildReminderMessage(
+          'streak',
+          settings.reminders.streak_alert_time,
+          23 * 60 + 15,
+          reminderContext.totalToday > 0
+            ? {
+                ...reminderContext,
+                doneToday:
+                  reminderContext.doneToday >= reminderContext.totalToday
+                    ? Math.max(0, reminderContext.totalToday - 2)
+                    : reminderContext.doneToday,
+              }
+            : {
+                activeDayIndex: 18,
+                totalDays: 60,
+                winThreshold: 80,
+                doneToday: 3,
+                totalToday: 6,
+                completionPct: 50,
+                todayStatus: 'today',
+                nextHabitName: null,
+                pendingDailyTasksCount: 0,
+              }
+        );
+
+        const handleEnablePermission = async () => {
+          setNotifFeedback(null);
+          const nextPerm = await requestNotificationPermission();
+          setNotifPermission(nextPerm);
+          if (nextPerm === 'granted') {
+            onUpdateReminders({ enabled: true });
+            setNotifFeedback({
+              type: 'ok',
+              text: 'Browser notifications enabled! Reminders will trigger on your chosen schedule.',
+            });
+          } else if (nextPerm === 'denied') {
+            setNotifFeedback({
+              type: 'err',
+              text: 'Permission denied. Allow notifications in your browser site settings (lock icon near URL).',
+            });
+          } else if (nextPerm === 'unsupported') {
+            setNotifFeedback({
+              type: 'err',
+              text: 'Notifications are unavailable in this browser view. On iPhone/iPad, install VANTAGE via Share -> Add to Home Screen first.',
+            });
+          }
+        };
+
+        const handleSendTestNotification = async () => {
+          setNotifFeedback(null);
+          let perm = getNotificationPermission();
+          if (perm === 'default') {
+            perm = await requestNotificationPermission();
+            setNotifPermission(perm);
+          }
+          if (perm === 'granted') {
+            const dispatched = await showAppNotification(
+              previewNight.title,
+              previewNight.body,
+              'vantage-test-ping'
+            );
+            setNotifFeedback(
+              dispatched
+                ? {
+                    type: 'ok',
+                    text: `Test ping sent: "${previewNight.title} — ${previewNight.body}"`,
+                  }
+                : {
+                    type: 'err',
+                    text: 'Notification API rejected the request in this browser environment.',
+                  }
+            );
+          } else {
+            setNotifFeedback({
+              type: 'err',
+              text:
+                perm === 'denied'
+                  ? 'Notifications are blocked for this site. Re-enable them in browser permissions to receive test alerts.'
+                  : 'Browser notifications are unavailable here.',
+            });
+          }
+        };
+
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            <div className="lg:col-span-7 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-5 sm:p-6 shadow-[var(--shadow-card)] space-y-5 flex flex-col justify-between">
+              <div className="space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <Bell className="w-4 h-4 text-[var(--accent)]" />
+                      <h3 className="text-base font-bold text-[var(--text-ink)]">
+                        PWA Reminders &amp; Streak Alerts
+                      </h3>
+                    </div>
+                    <p className="text-xs text-[var(--text-muted)] mt-1">
+                      Scheduled browser &amp; installed-app alerts aligned with your active challenge win rule.
+                    </p>
+                  </div>
+
+                  <span
+                    className={`px-2.5 py-1 rounded-full font-mono-num text-[11px] font-semibold ${
+                      notifPermission === 'granted'
+                        ? 'bg-[#84A98C]/18 text-[#3F6B4B]'
+                        : notifPermission === 'denied'
+                        ? 'bg-[#B4534A]/12 text-[#B4534A]'
+                        : 'bg-[var(--bg-surface-muted)] text-[var(--text-muted)] border border-[var(--border-stone)]'
+                    }`}
+                  >
+                    {notifPermission === 'granted'
+                      ? 'Notifications Granted'
+                      : notifPermission === 'denied'
+                      ? 'Permission Blocked'
+                      : notifPermission === 'unsupported'
+                      ? 'Not Supported'
+                      : 'Permission Needed'}
+                  </span>
+                </div>
+
+                {/* Master Toggle + Permission Action */}
+                <div className="p-4 rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-stone)] flex flex-wrap items-center justify-between gap-3">
+                  <label className="flex items-center gap-3 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={settings.reminders.enabled}
+                      onChange={async (e) => {
+                        const checked = e.target.checked;
+                        if (checked && getNotificationPermission() === 'default') {
+                          const perm = await requestNotificationPermission();
+                          setNotifPermission(perm);
+                        }
+                        onUpdateReminders({ enabled: checked });
+                      }}
+                      className="w-4 h-4 accent-[var(--accent)]"
+                    />
+                    <div>
+                      <div className="text-sm font-semibold text-[var(--text-ink)]">
+                        Enable Daily Reminders
+                      </div>
+                      <div className="text-[11px] text-[var(--text-muted)]">
+                        Syncs schedule across your Laptop &amp; Phone
+                      </div>
+                    </div>
+                  </label>
+
+                  {notifPermission !== 'granted' && (
+                    <Button
+                      variant="primary"
+                      size="sm"
+                      onClick={handleEnablePermission}
+                    >
+                      <BellRing className="w-3.5 h-3.5" />
+                      <span>Allow Notifications</span>
+                    </Button>
+                  )}
+                </div>
+
+                {/* 3 Configurable Schedules */}
+                <div className="space-y-3">
+                  {/* Morning Kickoff */}
+                  <div className="p-4 rounded-xl border border-[var(--border-stone)] bg-[var(--bg-surface)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <label className="flex items-start gap-3 cursor-pointer flex-1">
+                      <input
+                        type="checkbox"
+                        checked={settings.reminders.morning_enabled}
+                        onChange={(e) =>
+                          onUpdateReminders({ morning_enabled: e.target.checked })
+                        }
+                        className="mt-1 w-4 h-4 accent-[var(--accent)]"
+                      />
+                      <div>
+                        <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text-ink)]">
+                          <Sun className="w-3.5 h-3.5 text-[#A4824F]" />
+                          <span>Morning Kickoff</span>
+                        </div>
+                        <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                          Lists today&apos;s habit count and next unchecked habit to execute first.
+                        </p>
+                      </div>
+                    </label>
+                    <input
+                      type="time"
+                      aria-label="Morning Kickoff Time"
+                      value={settings.reminders.morning_time}
+                      onChange={(e) =>
+                        onUpdateReminders({
+                          morning_time: e.target.value || '08:00',
+                        })
+                      }
+                      className="px-3 py-2 text-xs font-mono-num rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-stone)] focus:outline-none focus:border-[var(--accent)]"
+                    />
+                  </div>
+
+                  {/* Night Check-In */}
+                  <div className="p-4 rounded-xl border border-[var(--border-stone)] bg-[var(--bg-surface)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <label className="flex items-start gap-3 cursor-pointer flex-1">
+                      <input
+                        type="checkbox"
+                        checked={settings.reminders.night_enabled}
+                        onChange={(e) =>
+                          onUpdateReminders({ night_enabled: e.target.checked })
+                        }
+                        className="mt-1 w-4 h-4 accent-[var(--accent)]"
+                      />
+                      <div>
+                        <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text-ink)]">
+                          <Moon className="w-3.5 h-3.5 text-[var(--accent)]" />
+                          <span>Night Win-Rule Check</span>
+                        </div>
+                        <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                          Tells you exactly how many habits remain to hit your challenge threshold.
+                        </p>
+                      </div>
+                    </label>
+                    <input
+                      type="time"
+                      aria-label="Night Check-In Time"
+                      value={settings.reminders.night_time}
+                      onChange={(e) =>
+                        onUpdateReminders({
+                          night_time: e.target.value || '20:00',
+                        })
+                      }
+                      className="px-3 py-2 text-xs font-mono-num rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-stone)] focus:outline-none focus:border-[var(--accent)]"
+                    />
+                  </div>
+
+                  {/* Midnight Streak Alert */}
+                  <div className="p-4 rounded-xl border border-[var(--border-stone)] bg-[var(--bg-surface)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <label className="flex items-start gap-3 cursor-pointer flex-1">
+                      <input
+                        type="checkbox"
+                        checked={settings.reminders.streak_alert_enabled}
+                        onChange={(e) =>
+                          onUpdateReminders({
+                            streak_alert_enabled: e.target.checked,
+                          })
+                        }
+                        className="mt-1 w-4 h-4 accent-[var(--accent)]"
+                      />
+                      <div>
+                        <div className="flex items-center gap-1.5 text-sm font-semibold text-[var(--text-ink)]">
+                          <ShieldAlert className="w-3.5 h-3.5 text-[#B4534A]" />
+                          <span>Midnight Streak Alert</span>
+                        </div>
+                        <p className="text-xs text-[var(--text-muted)] mt-0.5">
+                          Only alerts before midnight if your win rule isn&apos;t locked in yet.
+                        </p>
+                      </div>
+                    </label>
+                    <input
+                      type="time"
+                      aria-label="Midnight Streak Alert Time"
+                      value={settings.reminders.streak_alert_time}
+                      onChange={(e) =>
+                        onUpdateReminders({
+                          streak_alert_time: e.target.value || '23:00',
+                        })
+                      }
+                      className="px-3 py-2 text-xs font-mono-num rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-stone)] focus:outline-none focus:border-[var(--accent)]"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-[var(--border-stone)] space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={handleSendTestNotification}
+                  >
+                    <BellRing className="w-3.5 h-3.5 text-[var(--accent)]" />
+                    <span>Send Test Notification</span>
+                  </Button>
+                  <span className="font-mono-num text-[11px] text-[var(--text-muted)]">
+                    Active schedule: {formatTimeDisplay(settings.reminders.morning_time)} ·{' '}
+                    {formatTimeDisplay(settings.reminders.night_time)} ·{' '}
+                    {formatTimeDisplay(settings.reminders.streak_alert_time)}
+                  </span>
+                </div>
+
+                {notifFeedback && (
+                  <div
+                    className={`rounded-xl px-3.5 py-2 text-xs ${
+                      notifFeedback.type === 'ok'
+                        ? 'bg-[#84A98C]/15 text-[#3F6B4B]'
+                        : 'bg-[#B4534A]/10 text-[#B4534A]'
+                    }`}
+                  >
+                    {notifFeedback.text}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Right Card: Live Notification Previews */}
+            <div className="lg:col-span-5 rounded-2xl bg-[#111113] text-[#FAF9F7] p-6 sm:p-7 flex flex-col justify-between gap-6 border border-white/10">
+              <div className="space-y-4">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono-num text-[11px] uppercase tracking-widest text-[#A1A1AA]">
+                    Live Alert Preview
+                  </span>
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono-num bg-white/10 text-[#84A98C]">
+                    {settings.reminders.enabled ? 'Active' : 'Paused'}
+                  </span>
+                </div>
+
+                <div className="space-y-3">
+                  <div className="rounded-xl bg-[#18181B] border border-white/10 p-4 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-mono-num text-[#A1A1AA]">
+                      <span>{previewMorning.title}</span>
+                      <span>{formatTimeDisplay(settings.reminders.morning_time)}</span>
+                    </div>
+                    <p className="text-xs text-[#E4E4E7] leading-relaxed">
+                      {previewMorning.body}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-[#18181B] border border-[#84A98C]/35 p-4 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-mono-num text-[#84A98C]">
+                      <span>{previewNight.title}</span>
+                      <span>{formatTimeDisplay(settings.reminders.night_time)}</span>
+                    </div>
+                    <p className="text-xs text-[#FAF9F7] leading-relaxed font-medium">
+                      {previewNight.body}
+                    </p>
+                  </div>
+
+                  <div className="rounded-xl bg-[#18181B] border border-[#B4534A]/35 p-4 space-y-1">
+                    <div className="flex items-center justify-between text-[11px] font-mono-num text-[#F2A7A0]">
+                      <span>{previewStreak.title}</span>
+                      <span>{formatTimeDisplay(settings.reminders.streak_alert_time)}</span>
+                    </div>
+                    <p className="text-xs text-[#E4E4E7] leading-relaxed">
+                      {previewStreak.body}
+                    </p>
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-4 border-t border-white/10 text-[11px] text-[#71717A] leading-relaxed">
+                Alerts fire once per day per slot while VANTAGE is open or running as an installed PWA background tab. Once you hit 100% (or hit your win threshold for the Streak Alert), unnecessary pings are skipped automatically.
+              </div>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* 5. Data, Archive & Account (Full-Width 2-Column Layout) */}
       {section === 'data' && (

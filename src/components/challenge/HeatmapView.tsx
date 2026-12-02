@@ -214,7 +214,10 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
                 </div>
               ) : (
                 <div className="space-y-2 max-h-[260px] lg:max-h-none overflow-y-auto pr-1">
-                  {challenge.habits.map((h) => {
+                  {challenge.habits
+                    .slice()
+                    .sort((a, b) => a.sort_order - b.sort_order)
+                    .map((h) => {
                     const checked = completedSet.has(`${h.id}_${selectedDay.day_index}`);
                     const locked =
                       challenge.strict_mode && selectedDay.day_index < activeDayIndex - 1;

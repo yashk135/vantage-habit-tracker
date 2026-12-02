@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vantage-habit-arena-v5';
+const CACHE_NAME = 'vantage-habit-arena-v6';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -54,6 +54,25 @@ self.addEventListener('fetch', (event) => {
           return caches.match('/index.html');
         }
         return Response.error();
+      })
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients
+      .matchAll({ type: 'window', includeUncontrolled: true })
+      .then((clients) => {
+        for (const client of clients) {
+          if ('focus' in client) {
+            return client.focus();
+          }
+        }
+        if (self.clients.openWindow) {
+          return self.clients.openWindow('/');
+        }
+        return undefined;
       })
   );
 });

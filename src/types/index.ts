@@ -211,6 +211,16 @@ export type ShortcutAction =
   | 'trigger_quote'
   | 'toggle_widget';
 
+export interface ReminderSettings {
+  enabled: boolean;
+  morning_enabled: boolean;
+  morning_time: string; // HH:MM (24h)
+  night_enabled: boolean;
+  night_time: string; // HH:MM (24h)
+  streak_alert_enabled: boolean;
+  streak_alert_time: string; // HH:MM (24h)
+}
+
 export interface AppSettings {
   theme: ThemeMode;
   accent: AccentTint;
@@ -220,4 +230,5 @@ export interface AppSettings {
   shortcuts: Record<ShortcutAction, string>;
   soundscape: SoundscapeType;
   show_quote_on_launch: boolean;
+  reminders: ReminderSettings;
 }

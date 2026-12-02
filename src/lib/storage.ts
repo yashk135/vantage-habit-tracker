@@ -144,6 +144,15 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   soundscape: 'off',
   show_quote_on_launch: true,
+  reminders: {
+    enabled: false,
+    morning_enabled: true,
+    morning_time: '08:00',
+    night_enabled: true,
+    night_time: '20:00',
+    streak_alert_enabled: true,
+    streak_alert_time: '23:00',
+  },
 };
 
 export const DEFAULT_PROFILE: Profile = {
@@ -281,6 +290,7 @@ export function loadSettings(): AppSettings {
       widget: mergedWidget,
       shortcuts: { ...DEFAULT_SETTINGS.shortcuts, ...(parsed.shortcuts ?? {}) },
       custom_quotes: Array.isArray(parsed.custom_quotes) ? parsed.custom_quotes : [],
+      reminders: { ...DEFAULT_SETTINGS.reminders, ...(parsed.reminders ?? {}) },
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -1044,6 +1054,10 @@ export function parseBackupJSON(
       custom_quotes: Array.isArray(rawSettings.custom_quotes)
         ? rawSettings.custom_quotes
         : [],
+      reminders: {
+        ...DEFAULT_SETTINGS.reminders,
+        ...(rawSettings.reminders ?? {}),
+      },
     };
   }
 
