@@ -41,6 +41,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
 
   const [cloudOpen, setCloudOpen] = useState(false);
   const [cloudUrl, setCloudUrl] = useState(initialConfig.url);
@@ -64,6 +65,16 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       }
     } finally {
       setBusy(false);
+    }
+  };
+
+  const handleGoogle = async () => {
+    if (busy || googleBusy) return;
+    setGoogleBusy(true);
+    try {
+      await onGoogle();
+    } finally {
+      setGoogleBusy(false);
     }
   };
 
@@ -123,7 +134,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       </div>
 
       {/* Right: Warm Alabaster Sign-In Surface */}
-      <div className="flex items-center justify-center p-6 sm:p-10 bg-[#FAF9F7] text-[#18181B]">
+      <div
+        className="flex items-center justify-center p-6 sm:p-10 bg-[#FAF9F7] text-[#18181B]"
+        style={{
+          paddingTop: 'max(1.5rem, env(safe-area-inset-top))',
+          paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))',
+        }}
+      >
         <div className="w-full max-w-md space-y-5">
           <div className="lg:hidden flex items-center gap-2.5 mb-1">
             <img src="/icon.svg" alt="VANTAGE" className="w-7 h-7 rounded-md" />
@@ -274,7 +291,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
             <button
               type="submit"
-              disabled={busy}
+              disabled={busy || googleBusy}
               className="w-full py-2.5 px-4 rounded-xl bg-[#18181B] text-white text-sm font-medium hover:opacity-90 transition-opacity cursor-pointer disabled:opacity-50"
             >
               {busy
@@ -289,11 +306,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
           <button
             type="button"
-            onClick={onGoogle}
-            className="w-full py-2.5 px-4 rounded-xl bg-white border border-[#D6D3D1] text-[#18181B] text-sm font-medium hover:bg-[#F5F3EE] transition-colors flex items-center justify-center gap-2 cursor-pointer"
+            onClick={() => void handleGoogle()}
+            disabled={busy || googleBusy}
+            className="w-full py-2.5 px-4 rounded-xl bg-white border border-[#D6D3D1] text-[#18181B] text-sm font-medium hover:bg-[#F5F3EE] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
           >
             <Cloud className="w-4 h-4 text-[#6B8F74]" />
-            <span>Continue with Google</span>
+            <span>{googleBusy ? 'Connecting to Google...' : 'Continue with Google'}</span>
           </button>
 
           {/* Runtime Cloud Connection Helper */}
@@ -385,6 +403,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               )}
             </div>
           )}
+
+          <div className="pt-2 text-center">
+            <a
+              href="/privacy.html"
+              target="_blank"
+              rel="noreferrer"
+              className="text-[11px] text-[#78716C] hover:text-[#18181B] underline underline-offset-2"
+            >
+              Privacy Policy
+            </a>
+          </div>
         </div>
       </div>
     </div>

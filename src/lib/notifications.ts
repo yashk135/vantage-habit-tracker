@@ -1,4 +1,5 @@
 import type { ReminderSettings } from '../types';
+import { getDesktopBridge, getPlatformKind } from './nativeAuth';
 
 export type NotificationPermissionState =
   | 'granted'
@@ -29,10 +30,15 @@ export interface ScheduledNotificationItem {
 const REMINDER_SENT_STORAGE_KEY = 'vantage_reminder_sent_v1';
 
 export function isNotificationSupported(): boolean {
+  const kind = getPlatformKind();
+  if (kind === 'electron' || kind === 'capacitor') return true;
   return typeof window !== 'undefined' && 'Notification' in window;
 }
 
 export function getNotificationPermission(): NotificationPermissionState {
+  const kind = getPlatformKind();
+  if (kind === 'electron') return 'granted';
+  if (kind === 'capacitor') return 'default';
   if (!isNotificationSupported()) return 'unsupported';
   try {
     return window.Notification.permission;
@@ -41,7 +47,41 @@ export function getNotificationPermission(): NotificationPermissionState {
   }
 }
 
+export async function checkNotificationPermissionAsync(): Promise<NotificationPermissionState> {
+  const kind = getPlatformKind();
+  if (kind === 'electron') return 'granted';
+  if (kind === 'capacitor') {
+    try {
+      const { LocalNotifications } = await import(
+        '@capacitor/local-notifications'
+      );
+      const res = await LocalNotifications.checkPermissions();
+      if (res.display === 'granted') return 'granted';
+      if (res.display === 'denied') return 'denied';
+      return 'default';
+    } catch {
+      return 'unsupported';
+    }
+  }
+  return getNotificationPermission();
+}
+
 export async function requestNotificationPermission(): Promise<NotificationPermissionState> {
+  const kind = getPlatformKind();
+  if (kind === 'electron') return 'granted';
+  if (kind === 'capacitor') {
+    try {
+      const { LocalNotifications } = await import(
+        '@capacitor/local-notifications'
+      );
+      const res = await LocalNotifications.requestPermissions();
+      if (res.display === 'granted') return 'granted';
+      if (res.display === 'denied') return 'denied';
+      return 'default';
+    } catch {
+      return 'unsupported';
+    }
+  }
   if (!isNotificationSupported()) return 'unsupported';
   try {
     const result = await window.Notification.requestPermission();
@@ -276,13 +316,122 @@ export function markReminderSent(
   return next;
 }
 
-/** Dispatch browser/PWA notification via Service Worker first, then Window Notification fallback. */
+const ANDROID_CHANNEL_ID = 'vantage_reminders';
+
+async function ensureAndroidChannel(): Promise<void> {
+  const { LocalNotifications } = await import('@capacitor/local-notifications');
+  await LocalNotifications.createChannel({
+    id: ANDROID_CHANNEL_ID,
+    name: 'VANTAGE Habit Reminders',
+    description: 'Morning kickoff, night win-rule check, and midnight streak alerts',
+    importance: 4,
+    visibility: 1,
+  }).catch(() => undefined);
+}
+
+/** Keep native Android OS daily reminder alarms synced with user settings. */
+export async function syncNativeReminderSchedules(
+  settings: ReminderSettings,
+  ctx: ReminderContext
+): Promise<void> {
+  if (getPlatformKind() !== 'capacitor') return;
+  try {
+    const perm = await checkNotificationPermissionAsync();
+    if (perm !== 'granted') return;
+
+    const { LocalNotifications } = await import('@capacitor/local-notifications');
+    await ensureAndroidChannel();
+    await LocalNotifications.cancel({
+      notifications: [{ id: 101 }, { id: 102 }, { id: 103 }],
+    }).catch(() => undefined);
+
+    if (!settings.enabled) return;
+
+    const toSchedule: {
+      id: number;
+      title: string;
+      body: string;
+      channelId: string;
+      schedule: { on: { hour: number; minute: number }; allowWhileIdle: boolean };
+    }[] = [];
+
+    const addSlot = (
+      id: number,
+      slot: ReminderSlot,
+      enabled: boolean,
+      timeStr: string
+    ) => {
+      if (!enabled) return;
+      const mins = parseTimeToMinutes(timeStr);
+      if (mins === null) return;
+      const hour = Math.floor(mins / 60);
+      const minute = mins % 60;
+      const msg = buildReminderMessage(slot, timeStr, mins, ctx);
+      toSchedule.push({
+        id,
+        title: msg.title,
+        body: msg.body,
+        channelId: ANDROID_CHANNEL_ID,
+        schedule: { on: { hour, minute }, allowWhileIdle: true },
+      });
+    };
+
+    addSlot(101, 'morning', settings.morning_enabled, settings.morning_time);
+    addSlot(102, 'night', settings.night_enabled, settings.night_time);
+    addSlot(103, 'streak', settings.streak_alert_enabled, settings.streak_alert_time);
+
+    if (toSchedule.length > 0) {
+      await LocalNotifications.schedule({ notifications: toSchedule });
+    }
+  } catch {
+    // Non-fatal on unsupported OS variants
+  }
+}
+
+/** Dispatch notification natively on Electron / Capacitor Android, or via SW/Browser API on Web. */
 export async function showAppNotification(
   title: string,
   body: string,
   tag = 'vantage-reminder'
 ): Promise<boolean> {
-  if (getNotificationPermission() !== 'granted') return false;
+  const kind = getPlatformKind();
+
+  if (kind === 'electron') {
+    const bridge = getDesktopBridge();
+    if (bridge?.notify) {
+      try {
+        const sent = await bridge.notify(title, body);
+        if (sent) return true;
+      } catch {
+        // Fallback to Chromium Notification below
+      }
+    }
+  }
+
+  if (kind === 'capacitor') {
+    try {
+      const perm = await checkNotificationPermissionAsync();
+      if (perm !== 'granted') return false;
+      const { LocalNotifications } = await import('@capacitor/local-notifications');
+      await ensureAndroidChannel();
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: Math.floor((Date.now() % 1_000_000) + 1000),
+            title,
+            body,
+            channelId: ANDROID_CHANNEL_ID,
+            schedule: { at: new Date(Date.now() + 250) },
+          },
+        ],
+      });
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
+  if ((await checkNotificationPermissionAsync()) !== 'granted') return false;
 
   try {
     if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {

@@ -135,6 +135,7 @@ export function getSupabaseClient(envOverride?: {
 
   cachedClient = createClient(config.url, config.anonKey, {
     auth: {
+      flowType: 'pkce',
       persistSession: true,
       autoRefreshToken: true,
       detectSessionInUrl: true,

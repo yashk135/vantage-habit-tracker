@@ -39,6 +39,7 @@ import { BUILTIN_QUOTES, CATEGORY_LABELS, getNextQuote } from '../../lib/quotes'
 import {
   buildNightPreviewMessage,
   buildReminderMessage,
+  checkNotificationPermissionAsync,
   formatTimeDisplay,
   getNotificationPermission,
   requestNotificationPermission,
@@ -165,6 +166,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
     setSchemaCopied(true);
     setTimeout(() => setSchemaCopied(false), 2400);
   };
+
+  useEffect(() => {
+    void checkNotificationPermissionAsync().then(setNotifPermission);
+  }, [section]);
 
   useEffect(() => {
     setDisplayName(profile.display_name);
@@ -942,7 +947,8 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
         const handleSendTestNotification = async () => {
           setNotifFeedback(null);
-          let perm = getNotificationPermission();
+          let perm = await checkNotificationPermissionAsync();
+          setNotifPermission(perm);
           if (perm === 'default') {
             perm = await requestNotificationPermission();
             setNotifPermission(perm);
@@ -1019,9 +1025,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                       checked={settings.reminders.enabled}
                       onChange={async (e) => {
                         const checked = e.target.checked;
-                        if (checked && getNotificationPermission() === 'default') {
+                        const curPerm = await checkNotificationPermissionAsync();
+                        if (checked && curPerm === 'default') {
                           const perm = await requestNotificationPermission();
                           setNotifPermission(perm);
+                        } else {
+                          setNotifPermission(curPerm);
                         }
                         onUpdateReminders({ enabled: checked });
                       }}

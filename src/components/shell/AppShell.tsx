@@ -119,7 +119,10 @@ export const AppShell: React.FC<AppShellProps> = ({
         }`}
       >
         {/* Top Brand + Side Panel Controls */}
-        <div className="px-4 pt-5 pb-4 flex items-center justify-between border-b border-[var(--border-chrome)]">
+        <div
+          className="px-4 pt-5 pb-4 flex items-center justify-between border-b border-[var(--border-chrome)]"
+          style={{ paddingTop: 'max(1.25rem, env(safe-area-inset-top))' }}
+        >
           <div className="flex items-center gap-2.5 min-w-0">
             <img src="/icon.svg" alt="VANTAGE" className="w-7 h-7 rounded-lg shrink-0" />
             <span className="font-display text-base font-bold tracking-tight truncate">
@@ -239,7 +242,10 @@ export const AppShell: React.FC<AppShellProps> = ({
         </nav>
 
         {/* Bottom Actions: Quote + Widget + Profile */}
-        <div className="p-4 space-y-2 border-t border-[var(--border-chrome)]">
+        <div
+          className="p-4 space-y-2 border-t border-[var(--border-chrome)]"
+          style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
+        >
           <div className="grid grid-cols-2 gap-2">
             <button
               type="button"
@@ -330,6 +336,7 @@ export const AppShell: React.FC<AppShellProps> = ({
           className={`sticky top-0 z-20 flex items-center justify-between px-4 sm:px-8 py-3 border-b border-[var(--border-stone)] bg-[var(--bg-workspace)]/90 backdrop-blur-md ${
             sidebarOpen ? 'md:hidden' : 'flex'
           }`}
+          style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
         >
           <div className="flex items-center gap-3 min-w-0">
             <button
@@ -392,13 +399,98 @@ export const AppShell: React.FC<AppShellProps> = ({
         <main className="flex-1">
           <div
             className={`max-w-[1440px] mx-auto px-3.5 sm:px-8 pt-4 sm:pt-8 ${
-              widgetVisible ? 'pb-24 md:pb-44' : 'pb-10'
+              widgetVisible ? 'pb-36 md:pb-44' : 'pb-24 md:pb-10'
             }`}
           >
             {children}
           </div>
         </main>
       </div>
+
+      {/* Mobile Bottom Tab Bar (Thumb-friendly 6-way navigation; hidden on md+ desktop) */}
+      <nav
+        aria-label="Mobile Navigation"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-stone)] bg-[var(--bg-workspace)]/95 backdrop-blur-md px-1 py-1.5 grid grid-cols-6 gap-0.5"
+        style={{ paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))' }}
+      >
+        {(
+          [
+            {
+              key: 'dashboard',
+              label: 'Home',
+              aria: 'Dashboard',
+              icon: LayoutDashboard,
+              active: activeTab === 'dashboard',
+              onClick: () => handleTabClick('dashboard'),
+            },
+            {
+              key: 'matrix',
+              label: 'Matrix',
+              aria: 'Spreadsheet Matrix',
+              icon: Table2,
+              active: activeTab === 'challenge' && challengeSubTab === 'matrix',
+              onClick: () => handleSubTabClick('matrix'),
+            },
+            {
+              key: 'heatmap',
+              label: 'Heatmap',
+              aria: 'GitHub Heatmap',
+              icon: LayoutGrid,
+              active: activeTab === 'challenge' && challengeSubTab === 'heatmap',
+              onClick: () => handleSubTabClick('heatmap'),
+            },
+            {
+              key: 'daily',
+              label: 'Daily',
+              aria: 'Daily Challenge',
+              icon: CalendarCheck2,
+              active: activeTab === 'daily_challenge',
+              onClick: () => handleTabClick('daily_challenge'),
+            },
+            {
+              key: 'timer',
+              label: 'Timer',
+              aria: 'Timer',
+              icon: Timer,
+              active: activeTab === 'timer',
+              onClick: () => handleTabClick('timer'),
+            },
+            {
+              key: 'settings',
+              label: 'Settings',
+              aria: 'Settings',
+              icon: Settings,
+              active: activeTab === 'settings',
+              onClick: () => handleTabClick('settings'),
+            },
+          ] as {
+            key: string;
+            label: string;
+            aria: string;
+            icon: React.ComponentType<{ className?: string }>;
+            active: boolean;
+            onClick: () => void;
+          }[]
+        ).map((item) => {
+          const Icon = item.icon;
+          return (
+            <button
+              key={`mob-${item.key}`}
+              type="button"
+              aria-label={item.aria}
+              onClick={item.onClick}
+              className={`flex flex-col items-center justify-center gap-0.5 px-0.5 py-1 rounded-xl text-[10px] leading-tight font-medium transition-colors cursor-pointer min-w-0 ${
+                item.active
+                  ? 'text-[var(--accent-text)] bg-[var(--accent-soft)] font-semibold'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-ink)]'
+              }`}
+            >
+              <Icon className="w-4 h-4 shrink-0" />
+              <span className="truncate max-w-full">{item.label}</span>
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 };

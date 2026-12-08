@@ -45,7 +45,13 @@ export const QuoteIntro: React.FC<QuoteIntroProps> = ({
   const words = quote.text.split(' ');
 
   return (
-    <div className="fixed inset-0 z-50 bg-[#111113] text-[#FAF9F7] flex flex-col justify-between p-6 sm:p-12 overflow-hidden select-none">
+    <div
+      className="fixed inset-0 z-50 bg-[#111113] text-[#FAF9F7] flex flex-col justify-between p-6 sm:p-12 overflow-hidden select-none"
+      style={{
+        paddingTop: 'max(1.5rem, env(safe-area-inset-top))',
+        paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))',
+      }}
+    >
       {/* Subtle ambient background vignette (zero loud colors) */}
       <div
         className="pointer-events-none absolute inset-0"

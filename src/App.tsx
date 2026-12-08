@@ -597,7 +597,7 @@ export function App() {
 
       {/* Crisp Floating Toast */}
       {toast && (
-        <div className="fixed top-16 md:top-5 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] text-center px-4 py-2 rounded-xl bg-[#111113] text-[#FAF9F7] border border-white/15 shadow-xl text-xs font-medium">
+        <div className="fixed top-[calc(env(safe-area-inset-top)+4rem)] md:top-5 left-1/2 -translate-x-1/2 z-50 max-w-[92vw] text-center px-4 py-2 rounded-xl bg-[#111113] text-[#FAF9F7] border border-white/15 shadow-xl text-xs font-medium">
           {toast}
         </div>
       )}

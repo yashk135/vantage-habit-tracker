@@ -12,6 +12,13 @@ import {
   isSupabaseConfigured,
   onSupabaseConfigChange,
 } from '../lib/supabase';
+import {
+  getDesktopBridge,
+  getEmailRedirectTarget,
+  getPlatformKind,
+  handleSupabaseRedirectCallback,
+  performGoogleOAuthSignIn,
+} from '../lib/nativeAuth';
 import { LOCAL_LAST_SYNCED_AT_KEY } from '../lib/sync';
 import type { Profile } from '../types';
 
@@ -193,7 +200,64 @@ export function useAuth() {
             }
           }
         );
-        unsubscribe = () => sub.subscription.unsubscribe();
+
+        let removeNativeListeners: (() => void) | undefined;
+        const platform = getPlatformKind();
+        if (platform === 'electron') {
+          const bridge = getDesktopBridge();
+          if (bridge) {
+            removeNativeListeners = bridge.onAuthCallback((callbackUrl) => {
+              void handleSupabaseRedirectCallback(supabase, callbackUrl).then(
+                (res) => {
+                  if (!res.ok && res.error && !cancelled) {
+                    setState((s) => ({ ...s, error: res.error ?? null }));
+                  }
+                }
+              );
+            });
+          }
+        } else if (platform === 'capacitor') {
+          void (async () => {
+            try {
+              const { App: CapApp } = await import('@capacitor/app');
+              const { Browser } = await import('@capacitor/browser');
+              const processNativeUrl = async (url?: string) => {
+                if (!url || !url.startsWith('com.vantage.habittracker://auth')) {
+                  return;
+                }
+                await Browser.close().catch(() => undefined);
+                const res = await handleSupabaseRedirectCallback(supabase, url);
+                if (!res.ok && res.error && !cancelled) {
+                  setState((s) => ({ ...s, error: res.error ?? null }));
+                }
+              };
+              const listener = await CapApp.addListener(
+                'appUrlOpen',
+                ({ url }) => {
+                  void processNativeUrl(url);
+                }
+              );
+              const launch = await CapApp.getLaunchUrl().catch(() => undefined);
+              if (!cancelled && launch?.url) {
+                await processNativeUrl(launch.url);
+              }
+              if (cancelled) {
+                await listener.remove();
+              } else {
+                removeNativeListeners = () => {
+                  void listener.remove();
+                };
+              }
+            } catch {
+              // Non-fatal fallback
+            }
+          })();
+        }
+
+        unsubscribe = () => {
+          sub.subscription.unsubscribe();
+          removeNativeListeners?.();
+        };
       } else {
         if (localFlag === '1') {
           await hydrateLocal();
@@ -252,8 +316,7 @@ export function useAuth() {
         password,
         options: {
           data: { full_name: displayName.trim() || undefined },
-          emailRedirectTo:
-            typeof window !== 'undefined' ? window.location.origin : undefined,
+          emailRedirectTo: getEmailRedirectTarget(),
         },
       });
       if (error) {
@@ -293,15 +356,12 @@ export function useAuth() {
       }));
       return false;
     }
-    const { error } = await supabase.auth.signInWithOAuth({
-      provider: 'google',
-      options: {
-        redirectTo:
-          typeof window !== 'undefined' ? window.location.origin : undefined,
-      },
-    });
-    if (error) {
-      setState((s) => ({ ...s, error: error.message }));
+    const res = await performGoogleOAuthSignIn(supabase);
+    if (!res.ok) {
+      setState((s) => ({
+        ...s,
+        error: res.error ?? 'Google Sign-In failed to start.',
+      }));
       return false;
     }
     return true;

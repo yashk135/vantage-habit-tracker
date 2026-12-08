@@ -2,7 +2,19 @@
 node_modules/
 dist/
 dist-ssr/
+release-desktop/
 *.local
+
+# Android & signing secrets (keep release keystore out of git!)
+android/app/*.keystore
+android/app/*.jks
+android/keystore.properties
+android/local.properties
+android/.gradle/
+android/app/build/
+android/build/
+android/capacitor-cordova-android-plugins/build/
+release-android/
 
 # Environment variables
 .env

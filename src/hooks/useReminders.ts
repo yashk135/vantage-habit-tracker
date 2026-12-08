@@ -2,11 +2,12 @@ import { useEffect, useRef } from 'react';
 import type { Challenge, DailyTask, DayAnalysis, ReminderSettings } from '../types';
 import { formatDateISO } from '../lib/storage';
 import {
+  checkNotificationPermissionAsync,
   evaluateDueReminders,
-  getNotificationPermission,
   loadReminderSentMap,
   markReminderSent,
   showAppNotification,
+  syncNativeReminderSchedules,
   type ReminderContext,
 } from '../lib/notifications';
 
@@ -49,14 +50,9 @@ export function useReminders({
   };
 
   useEffect(() => {
-    if (!enabled || !reminders.enabled) return;
+    if (!enabled) return;
 
-    let cancelled = false;
-
-    const runCheck = async () => {
-      if (cancelled) return;
-      if (getNotificationPermission() !== 'granted') return;
-
+    const buildCtx = (): { now: Date; todayISO: string; ctx: ReminderContext } => {
       const cur = latestRef.current;
       const now = new Date();
       const todayISO = formatDateISO(now);
@@ -64,18 +60,36 @@ export function useReminders({
         (t) => t.date === todayISO && !t.completed
       ).length;
 
-      const ctx: ReminderContext = {
-        activeDayIndex: cur.todayAnalysis?.day_index,
-        totalDays: cur.activeChallenge?.total_days,
-        winThreshold: cur.activeChallenge?.win_threshold ?? 80,
-        doneToday: cur.todayAnalysis?.habits_done ?? 0,
-        totalToday: cur.todayAnalysis?.habits_total ?? 0,
-        completionPct: cur.todayAnalysis?.completion_pct ?? 0,
-        todayStatus: cur.todayAnalysis?.status,
-        nextHabitName: cur.nextHabitName,
-        pendingDailyTasksCount: pendingDailyCount,
+      return {
+        now,
+        todayISO,
+        ctx: {
+          activeDayIndex: cur.todayAnalysis?.day_index,
+          totalDays: cur.activeChallenge?.total_days,
+          winThreshold: cur.activeChallenge?.win_threshold ?? 80,
+          doneToday: cur.todayAnalysis?.habits_done ?? 0,
+          totalToday: cur.todayAnalysis?.habits_total ?? 0,
+          completionPct: cur.todayAnalysis?.completion_pct ?? 0,
+          todayStatus: cur.todayAnalysis?.status,
+          nextHabitName: cur.nextHabitName,
+          pendingDailyTasksCount: pendingDailyCount,
+        },
       };
+    };
 
+    const { ctx: initCtx } = buildCtx();
+    void syncNativeReminderSchedules(reminders, initCtx);
+
+    if (!reminders.enabled) return;
+
+    let cancelled = false;
+
+    const runCheck = async () => {
+      if (cancelled) return;
+      if ((await checkNotificationPermissionAsync()) !== 'granted') return;
+
+      const cur = latestRef.current;
+      const { now, todayISO, ctx } = buildCtx();
       const sentMap = loadReminderSentMap();
       const due = evaluateDueReminders(cur.reminders, now, todayISO, ctx, sentMap);
 

@@ -176,7 +176,7 @@ export const FloatingWidget: React.FC<FloatingWidgetProps> = ({
   if (isMobileViewport) {
     return (
       <div
-        style={{ opacity: config.opacity, bottom: 'calc(env(safe-area-inset-bottom) + 12px)' }}
+        style={{ opacity: config.opacity, bottom: 'calc(env(safe-area-inset-bottom) + 64px)' }}
         className="fixed left-3 right-3 z-20 h-11 rounded-xl bg-[#111113]/95 text-[#FAF9F7] border border-white/12 shadow-[var(--shadow-float)] px-2.5 flex items-center justify-between gap-2 backdrop-blur-md"
       >
         <div className="font-mono-num text-[10px] uppercase tracking-wider text-[#84A98C] shrink-0">
