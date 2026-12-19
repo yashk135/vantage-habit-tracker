@@ -208,8 +208,7 @@ export type ShortcutAction =
   | 'toggle_sidebar'
   | 'quick_check'
   | 'quick_timer'
-  | 'trigger_quote'
-  | 'toggle_widget';
+  | 'trigger_quote';
 
 export interface ReminderSettings {
   enabled: boolean;

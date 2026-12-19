@@ -25,11 +25,10 @@ import { useChallengeData } from './hooks/useChallengeData';
 import { useDailyTasks } from './hooks/useDailyTasks';
 import { useCloudSync } from './hooks/useCloudSync';
 import { useReminders } from './hooks/useReminders';
-import { useTimer } from './hooks/useTimer';
+import { formatClock, useTimer } from './hooks/useTimer';
 import { useKeyboard } from './hooks/useKeyboard';
 import { AppShell } from './components/shell/AppShell';
 import { CommandPalette } from './components/shell/CommandPalette';
-import { FloatingWidget } from './components/widget/FloatingWidget';
 
 function preloadableLazy<TProps extends object>(
   loader: () => Promise<ComponentType<TProps>>
@@ -216,28 +215,6 @@ export function App() {
     [auth.authenticated, auth.mode, auth.userId]
   );
 
-  const updateWidget = useCallback(
-    (patch: Partial<AppSettings['widget']>) => {
-      const next: AppSettings = {
-        ...settingsRef.current,
-        widget: { ...settingsRef.current.widget, ...patch },
-      };
-      settingsRef.current = next;
-      saveSettings(next);
-      setSettings(next);
-      if (
-        (patch.visible !== undefined || patch.opacity !== undefined) &&
-        auth.authenticated &&
-        auth.mode === 'supabase' &&
-        auth.userId !== 'local-challenger'
-      ) {
-        touchLocalSettingsUpdatedAt();
-        void pushSettingsToCloud(auth.userId, next);
-      }
-    },
-    [auth.authenticated, auth.mode, auth.userId]
-  );
-
   const updateReminders = useCallback(
     (patch: Partial<AppSettings['reminders']>) => {
       const next: AppSettings = {
@@ -295,9 +272,8 @@ export function App() {
         if (timer.phase === 'idle') timer.start();
       },
       trigger_quote: () => setShowQuoteIntro(true),
-      toggle_widget: () => updateWidget({ visible: !settings.widget.visible }),
     }),
-    [handleQuickCheck, settings.widget.visible, timer, updateWidget]
+    [handleQuickCheck, timer]
   );
 
   useKeyboard(settings.shortcuts, shortcutHandlers, auth.authenticated);
@@ -379,6 +355,13 @@ export function App() {
     );
   }
 
+  const activeTimerLabel =
+    timer.phase === 'overtime'
+      ? `+${formatClock(timer.overtimeSeconds)}`
+      : timer.phase === 'running' || timer.phase === 'paused'
+      ? formatClock(timer.remainingSeconds)
+      : undefined;
+
   return (
     <>
       <AppShell
@@ -399,8 +382,7 @@ export function App() {
             }%`
             : undefined
         }
-        widgetVisible={settings.widget.visible}
-        onToggleWidget={() => updateWidget({ visible: !settings.widget.visible })}
+        activeTimerLabel={activeTimerLabel}
         onTriggerQuote={() => setShowQuoteIntro(true)}
         onOpenPalette={() => setPaletteOpen(true)}
         syncState={
@@ -414,9 +396,6 @@ export function App() {
                   ? 'error'
                   : 'synced'
         }
-        onSyncNow={() => {
-          void cloudSync.triggerSync(true);
-        }}
       >
         <Suspense fallback={<ScreenLoading />}>
           {activeTab === 'dashboard' && (
@@ -508,7 +487,6 @@ export function App() {
             syncStatus={cloudSync}
             onUpdateProfile={auth.updateProfile}
             onUpdateSettings={updateSettings}
-            onUpdateWidget={updateWidget}
             onUpdateReminders={updateReminders}
             reminderContext={{
               activeDayIndex: data.analytics?.activeDayIndex,
@@ -556,27 +534,6 @@ export function App() {
         </Suspense>
       </AppShell>
 
-      {/* Wispr Flow / Duolingo Style Always-On Resizable Floating Widget */}
-      <FloatingWidget
-        config={settings.widget}
-        onUpdateConfig={updateWidget}
-        challengeName={data.activeChallenge?.name}
-        dayIndex={todayIdx}
-        totalDays={data.activeChallenge?.total_days ?? 0}
-        todayPct={data.analytics?.todayAnalysis?.completion_pct ?? 0}
-        nextHabitName={nextHabit?.name ?? null}
-        timerRemainingSeconds={
-          timer.phase === 'overtime' ? timer.overtimeSeconds : timer.remainingSeconds
-        }
-        timerActive={
-          timer.phase === 'running' ||
-          timer.phase === 'paused' ||
-          timer.phase === 'overtime'
-        }
-        onQuickCheck={handleQuickCheck}
-        onOpenTimer={() => setActiveTab('timer')}
-      />
-
       {/* Command Palette (Ctrl/Cmd + K) */}
       <CommandPalette
         open={paletteOpen}
@@ -588,7 +545,6 @@ export function App() {
           void handleQuickCheck();
         }}
         onTriggerQuote={() => setShowQuoteIntro(true)}
-        onToggleWidget={() => updateWidget({ visible: !settings.widget.visible })}
         onQuickTimer={() => {
           setActiveTab('timer');
           if (timer.phase === 'idle') timer.start();

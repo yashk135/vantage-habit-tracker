@@ -3,17 +3,13 @@ import {
   Bell,
   BellRing,
   Check,
-  Cloud,
-  Copy,
   Database,
   Download,
   Flame,
   Keyboard,
-  KeyRound,
   LogOut,
   Moon,
   Palette,
-  PictureInPicture2,
   Plus,
   RefreshCw,
   ShieldAlert,
@@ -53,13 +49,8 @@ import {
   importAllDataJSON,
   resetAllLocalData,
 } from '../../lib/storage';
-import {
-  clearRuntimeSupabaseConfig,
-  getSupabaseConfig,
-  saveRuntimeSupabaseConfig,
-} from '../../lib/supabase';
+import { getSupabaseConfig } from '../../lib/supabase';
 import type { CloudSyncStatus } from '../../hooks/useCloudSync';
-import schemaSql from '../../../supabase/schema.sql?raw';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 
@@ -71,7 +62,6 @@ interface SettingsPageProps {
   syncStatus?: CloudSyncStatus;
   onUpdateProfile: (patch: Partial<Profile>) => Promise<void>;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
-  onUpdateWidget: (patch: Partial<AppSettings['widget']>) => void;
   onUpdateReminders: (patch: Partial<AppSettings['reminders']>) => void;
   reminderContext: ReminderContext;
   onDeleteChallenge: (id: string) => Promise<void>;
@@ -86,7 +76,7 @@ type SettingsSection =
   | 'profile'
   | 'appearance'
   | 'quotes'
-  | 'widget'
+  | 'shortcuts'
   | 'reminders'
   | 'data';
 
@@ -96,7 +86,6 @@ const SHORTCUT_DESCRIPTIONS: Record<ShortcutAction, string> = {
   quick_check: 'Check Next Habit Today',
   quick_timer: 'Open Focus Timer',
   trigger_quote: 'Launch Quote Screen',
-  toggle_widget: 'Toggle Floating Widget',
 };
 
 export const SettingsPage: React.FC<SettingsPageProps> = ({
@@ -107,7 +96,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   syncStatus,
   onUpdateProfile,
   onUpdateSettings,
-  onUpdateWidget,
   onUpdateReminders,
   reminderContext,
   onDeleteChallenge,
@@ -137,35 +125,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
   const [savedMsg, setSavedMsg] = useState<string | null>(null);
 
   const supabaseConfig = getSupabaseConfig();
-  const [showCloudConfig, setShowCloudConfig] = useState(false);
-  const [cloudUrl, setCloudUrl] = useState(supabaseConfig.url);
-  const [cloudKey, setCloudKey] = useState(supabaseConfig.anonKey);
-  const [cloudFeedback, setCloudFeedback] = useState<{
-    type: 'ok' | 'err';
-    text: string;
-  } | null>(null);
-  const [schemaCopied, setSchemaCopied] = useState(false);
-
-  const copySqlSchema = async () => {
-    try {
-      if (navigator.clipboard?.writeText) {
-        await navigator.clipboard.writeText(schemaSql);
-      } else {
-        throw new Error('Clipboard API unavailable');
-      }
-    } catch {
-      const ta = document.createElement('textarea');
-      ta.value = schemaSql;
-      ta.style.position = 'fixed';
-      ta.style.opacity = '0';
-      document.body.appendChild(ta);
-      ta.select();
-      document.execCommand('copy');
-      document.body.removeChild(ta);
-    }
-    setSchemaCopied(true);
-    setTimeout(() => setSchemaCopied(false), 2400);
-  };
 
   useEffect(() => {
     void checkNotificationPermissionAsync().then(setNotifPermission);
@@ -264,7 +223,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             { id: 'profile', label: 'Profile', icon: User },
             { id: 'appearance', label: 'Appearance', icon: Palette },
             { id: 'quotes', label: 'Quotes', icon: Flame },
-            { id: 'widget', label: 'Widget & Shortcuts', icon: PictureInPicture2 },
+            { id: 'shortcuts', label: 'Shortcuts', icon: Keyboard },
             { id: 'reminders', label: 'Reminders', icon: Bell },
             { id: 'data', label: 'Data & Account', icon: Database },
           ] as {
@@ -746,105 +705,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         </div>
       )}
 
-      {/* 4. Floating Widget & Shortcut Keys */}
-      {section === 'widget' && (
+      {/* 4. Keyboard Shortcuts */}
+      {section === 'shortcuts' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
-          <div className="lg:col-span-6 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-6 shadow-[var(--shadow-card)] space-y-5 flex flex-col justify-between">
-            <div className="space-y-5">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h3 className="text-base font-bold">Floating Widget Size</h3>
-                  <p className="text-xs text-[var(--text-muted)]">
-                    Also resizable via the widget corner handle
-                  </p>
-                </div>
-                <label className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={settings.widget.visible}
-                    onChange={(e) => onUpdateWidget({ visible: e.target.checked })}
-                    className="accent-[var(--accent)]"
-                  />
-                  <span>Visible</span>
-                </label>
-              </div>
-
-              <div className="space-y-3.5 text-xs">
-                <div>
-                  <div className="flex justify-between font-mono-num mb-1">
-                    <span>Width (Breadth)</span>
-                    <span className="font-semibold">{settings.widget.width}px</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={200}
-                    max={460}
-                    value={settings.widget.width}
-                    onChange={(e) => onUpdateWidget({ width: Number(e.target.value) })}
-                    className="w-full accent-[var(--accent)]"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between font-mono-num mb-1">
-                    <span>Height (Length)</span>
-                    <span className="font-semibold">{settings.widget.height}px</span>
-                  </div>
-                  <input
-                    type="range"
-                    min={108}
-                    max={300}
-                    value={settings.widget.height}
-                    onChange={(e) => onUpdateWidget({ height: Number(e.target.value) })}
-                    className="w-full accent-[var(--accent)]"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex justify-between font-mono-num mb-1">
-                    <span>Opacity</span>
-                    <span className="font-semibold">
-                      {Math.round(settings.widget.opacity * 100)}%
-                    </span>
-                  </div>
-                  <input
-                    type="range"
-                    min={45}
-                    max={100}
-                    value={Math.round(settings.widget.opacity * 100)}
-                    onChange={(e) =>
-                      onUpdateWidget({ opacity: Number(e.target.value) / 100 })
-                    }
-                    className="w-full accent-[var(--accent)]"
-                  />
-                </div>
-              </div>
-            </div>
-
-            <div className="pt-3 border-t border-[var(--border-stone)] flex items-center justify-between gap-3">
-              <span className="font-mono-num text-xs text-[var(--text-muted)]">
-                {settings.widget.width} × {settings.widget.height}px
-              </span>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() =>
-                  onUpdateWidget({
-                    visible: true,
-                    x: -1,
-                    y: -1,
-                    width: 276,
-                    height: 124,
-                    opacity: 0.96,
-                  })
-                }
-              >
-                Reset Position & Size
-              </Button>
-            </div>
-          </div>
-
-          <div className="lg:col-span-6 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-6 shadow-[var(--shadow-card)] space-y-4 flex flex-col justify-between">
+          <div className="lg:col-span-7 rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-6 shadow-[var(--shadow-card)] space-y-4 flex flex-col justify-between">
             <div className="space-y-4">
               <div className="flex items-center gap-2">
                 <Keyboard className="w-4 h-4 text-[var(--accent)]" />
@@ -852,7 +716,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </div>
 
               <div className="space-y-2.5">
-                {(Object.keys(settings.shortcuts) as ShortcutAction[]).map((action) => (
+                {(Object.keys(SHORTCUT_DESCRIPTIONS) as ShortcutAction[]).map((action) => (
                   <div
                     key={action}
                     className="flex items-center justify-between px-4 py-3 rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-stone)] text-xs font-medium"
@@ -868,6 +732,24 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
 
             <div className="pt-3 border-t border-[var(--border-stone)] text-xs text-[var(--text-muted)]">
               Shortcuts work globally across Dashboard, Challenge, Daily Challenge, and Timer.
+            </div>
+          </div>
+
+          <div className="lg:col-span-5 rounded-2xl bg-[#111113] text-[#FAF9F7] border border-white/10 p-6 sm:p-7 flex flex-col justify-between gap-6">
+            <div className="space-y-4">
+              <span className="font-mono-num text-[11px] uppercase tracking-widest text-[#84A98C]">
+                Fast Execution
+              </span>
+              <h3 className="font-display text-2xl font-bold leading-snug">
+                Navigate & check habits without touching your mouse.
+              </h3>
+              <p className="text-xs text-[#A1A1AA] leading-relaxed">
+                Press <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-[#FAF9F7] font-mono-num">{settings.shortcuts.command_palette}</kbd> anywhere on desktop or web to jump between Matrix, Heatmap, Daily Challenge, and Lock-In Timer, or press <kbd className="px-1.5 py-0.5 rounded bg-white/10 text-[#FAF9F7] font-mono-num">{settings.shortcuts.quick_check}</kbd> to mark your next daily habit complete.
+              </p>
+            </div>
+            <div className="pt-4 border-t border-white/10 flex items-center justify-between text-xs font-mono-num text-[#71717A]">
+              <span>Active Lock-In Timer shows in nav</span>
+              <span>Always synced</span>
             </div>
           </div>
         </div>
@@ -930,12 +812,12 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             onUpdateReminders({ enabled: true });
             setNotifFeedback({
               type: 'ok',
-              text: 'Browser notifications enabled! Reminders will trigger on your chosen schedule.',
+              text: 'Notifications enabled! Reminders will trigger on your chosen schedule.',
             });
           } else if (nextPerm === 'denied') {
             setNotifFeedback({
               type: 'err',
-              text: 'Permission denied. Allow notifications in your browser site settings (lock icon near URL).',
+              text: 'Permission denied. Enable notifications for VANTAGE in your browser or device settings.',
             });
           } else if (nextPerm === 'unsupported') {
             setNotifFeedback({
@@ -990,11 +872,11 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     <div className="flex items-center gap-2">
                       <Bell className="w-4 h-4 text-[var(--accent)]" />
                       <h3 className="text-base font-bold text-[var(--text-ink)]">
-                        PWA Reminders &amp; Streak Alerts
+                        Daily Reminders &amp; Streak Alerts
                       </h3>
                     </div>
                     <p className="text-xs text-[var(--text-muted)] mt-1">
-                      Scheduled browser &amp; installed-app alerts aligned with your active challenge win rule.
+                      Scheduled alerts aligned with your active challenge win rule.
                     </p>
                   </div>
 
@@ -1243,14 +1125,14 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               </div>
 
               <div className="pt-4 border-t border-white/10 text-[11px] text-[#71717A] leading-relaxed">
-                Alerts fire once per day per slot while VANTAGE is open or running as an installed PWA background tab. Once you hit 100% (or hit your win threshold for the Streak Alert), unnecessary pings are skipped automatically.
+                Alerts fire once per day per scheduled slot. Once you hit 100% (or clear your win threshold for the Streak Alert), unnecessary notifications are skipped automatically.
               </div>
             </div>
           </div>
         );
       })()}
 
-      {/* 5. Data, Archive & Account (Full-Width 2-Column Layout) */}
+      {/* 6. Data, Backup & Account */}
       {section === 'data' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           <div className="lg:col-span-6 space-y-6 flex flex-col justify-between">
@@ -1259,7 +1141,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <div className="flex flex-wrap gap-2.5">
                 <Button variant="secondary" size="sm" onClick={handleExportJSON}>
                   <Download className="w-3.5 h-3.5" />
-                  <span>Export JSON Backup</span>
+                  <span>Export Backup</span>
                 </Button>
                 <Button
                   variant="secondary"
@@ -1267,7 +1149,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   onClick={() => importInputRef.current?.click()}
                 >
                   <Upload className="w-3.5 h-3.5 text-[var(--accent)]" />
-                  <span>Import JSON Backup</span>
+                  <span>Import Backup</span>
                 </Button>
                 <input
                   ref={importInputRef}
@@ -1295,198 +1177,28 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
             </div>
 
             <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-6 shadow-[var(--shadow-card)] space-y-4 flex-1 flex flex-col justify-between">
-              <div className="space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <h3 className="text-base font-bold">Account & Cloud Sync</h3>
-                  {syncStatus?.isCloudActive ? (
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold ${
-                        !syncStatus.online
-                          ? 'bg-[#B08949]/15 text-[#B08949]'
-                          : syncStatus.syncError
-                          ? 'bg-[#B4534A]/15 text-[#B4534A]'
-                          : 'bg-[#84A98C]/15 text-[#3F6B4B]'
-                      }`}
-                    >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          !syncStatus.online
-                            ? 'bg-[#B08949]'
-                            : syncStatus.syncError
-                            ? 'bg-[#B4534A]'
-                            : 'bg-[#3F6B4B]'
-                        } ${syncStatus.syncing ? 'animate-pulse' : ''}`}
-                      />
-                      {!syncStatus.online
-                        ? 'Offline (Queued)'
-                        : syncStatus.syncing
-                        ? 'Syncing...'
-                        : syncStatus.syncError
-                        ? 'Sync Needs Attention'
-                        : 'Cloud Synced'}
-                    </span>
-                  ) : (
-                    <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-medium bg-[var(--bg-surface-muted)] text-[var(--text-muted)]">
-                      {supabaseConfig.configured
-                        ? 'Cloud Ready (Signed Out)'
-                        : 'Local-First Only'}
-                    </span>
-                  )}
-                </div>
+              <div className="space-y-2.5">
+                <h3 className="text-base font-bold">Account</h3>
 
-                <div className="text-xs text-[var(--text-muted)] flex flex-wrap items-center gap-x-2 gap-y-1">
-                  <span>{profile.email}</span>
-                  <span>·</span>
-                  <span className="font-semibold text-[var(--text-ink)]">
-                    {authMode === 'supabase' && supabaseConfig.configured
-                      ? 'Supabase Multi-Device Sync'
-                      : 'Local-First Storage'}
-                  </span>
-                  {syncStatus?.lastSyncedAt && syncStatus.isCloudActive && (
-                    <>
-                      <span>·</span>
-                      <span className="font-mono-num">
-                        Last synced{' '}
-                        {new Date(syncStatus.lastSyncedAt).toLocaleTimeString([], {
-                          hour: '2-digit',
-                          minute: '2-digit',
-                          second: '2-digit',
-                        })}
-                      </span>
-                    </>
-                  )}
+                <div className="space-y-1 text-xs">
+                  <div className="font-semibold text-[var(--text-ink)]">
+                    {authMode === 'supabase' && profile.email
+                      ? profile.email
+                      : profile.display_name || 'Guest Session'}
+                  </div>
+                  <div className="text-[var(--text-muted)]">
+                    {syncStatus?.isCloudActive
+                      ? !syncStatus.online
+                        ? 'Offline — changes are saved locally and sync when reconnected.'
+                        : 'Synced automatically across your devices.'
+                      : 'Guest session — progress saved on this device.'}
+                  </div>
                 </div>
 
                 {syncStatus?.syncError && (
                   <div className="rounded-xl px-3.5 py-2.5 text-xs bg-[#B4534A]/10 text-[#B4534A] border border-[#B4534A]/20">
                     {syncStatus.syncError}
                   </div>
-                )}
-
-                <div className="flex flex-wrap gap-2 pt-1">
-                  {syncStatus?.isCloudActive && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={syncStatus.syncing}
-                      onClick={() => void syncStatus.triggerSync(true)}
-                    >
-                      <RefreshCw
-                        className={`w-3.5 h-3.5 ${
-                          syncStatus.syncing ? 'animate-spin text-[var(--accent)]' : ''
-                        }`}
-                      />
-                      <span>{syncStatus.syncing ? 'Syncing...' : 'Sync Now'}</span>
-                    </Button>
-                  )}
-
-                  {!supabaseConfig.envLocked && (
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      onClick={() => {
-                        setShowCloudConfig((v) => !v);
-                        setCloudFeedback(null);
-                      }}
-                    >
-                      <KeyRound className="w-3.5 h-3.5 text-[var(--accent)]" />
-                      <span>
-                        {supabaseConfig.configured
-                          ? 'Cloud Project Keys'
-                          : 'Connect Supabase'}
-                      </span>
-                    </Button>
-                  )}
-
-                  <Button
-                    variant="secondary"
-                    size="sm"
-                    onClick={() => void copySqlSchema()}
-                  >
-                    {schemaCopied ? (
-                      <Check className="w-3.5 h-3.5 text-[var(--accent)]" />
-                    ) : (
-                      <Copy className="w-3.5 h-3.5" />
-                    )}
-                    <span>{schemaCopied ? 'SQL Copied!' : 'Copy SQL Schema'}</span>
-                  </Button>
-                </div>
-
-                {showCloudConfig && !supabaseConfig.envLocked && (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      const res = saveRuntimeSupabaseConfig(cloudUrl, cloudKey);
-                      if (!res.ok) {
-                        setCloudFeedback({
-                          type: 'err',
-                          text: res.error ?? 'Invalid configuration.',
-                        });
-                        return;
-                      }
-                      setCloudFeedback({
-                        type: 'ok',
-                        text:
-                          authMode === 'local'
-                            ? 'Connected! Click "Sign In to Sync" below to link your account.'
-                            : 'Updated Supabase configuration.',
-                      });
-                    }}
-                    className="rounded-xl border border-[var(--border-stone)] bg-[var(--bg-surface-muted)] p-3.5 space-y-2.5"
-                  >
-                    <Input
-                      label="Supabase Project URL"
-                      type="url"
-                      value={cloudUrl}
-                      onChange={(e) => setCloudUrl(e.target.value)}
-                      placeholder="https://your-project.supabase.co"
-                      required
-                    />
-                    <Input
-                      label="Supabase Anon Public Key"
-                      type="password"
-                      value={cloudKey}
-                      onChange={(e) => setCloudKey(e.target.value)}
-                      placeholder="eyJ..."
-                      required
-                    />
-                    {cloudFeedback && (
-                      <div
-                        className={`text-xs px-3 py-2 rounded-lg ${
-                          cloudFeedback.type === 'ok'
-                            ? 'bg-[#84A98C]/15 text-[#3F6B4B]'
-                            : 'bg-[#B4534A]/10 text-[#B4534A]'
-                        }`}
-                      >
-                        {cloudFeedback.text}
-                      </div>
-                    )}
-                    <div className="flex items-center justify-between gap-2 pt-1">
-                      {supabaseConfig.configured ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            clearRuntimeSupabaseConfig();
-                            setCloudUrl('');
-                            setCloudKey('');
-                            setCloudFeedback({
-                              type: 'ok',
-                              text: 'Browser Supabase configuration removed.',
-                            });
-                          }}
-                          className="text-xs text-[#B4534A] hover:underline cursor-pointer"
-                        >
-                          Disconnect Cloud
-                        </button>
-                      ) : (
-                        <span />
-                      )}
-                      <Button variant="primary" size="sm" type="submit">
-                        <Cloud className="w-3.5 h-3.5" />
-                        <span>Save Keys</span>
-                      </Button>
-                    </div>
-                  </form>
                 )}
               </div>
 
@@ -1495,19 +1207,19 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                   variant="danger"
                   size="sm"
                   onClick={async () => {
-                    if (window.confirm('Clear all local challenges, daily tasks, and focus sessions?')) {
+                    if (window.confirm('Clear all challenges, daily tasks, and focus sessions on this device?')) {
                       await resetAllLocalData();
                       await onDataReset();
                     }
                   }}
                 >
-                  Reset Local Data
+                  Reset App Data
                 </Button>
                 <Button variant="secondary" size="sm" onClick={onSignOut}>
                   <LogOut className="w-3.5 h-3.5" />
                   <span>
                     {authMode === 'local' && supabaseConfig.configured
-                      ? 'Sign In to Cloud'
+                      ? 'Sign In'
                       : 'Log Out'}
                   </span>
                 </Button>
@@ -1520,9 +1232,6 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
               <h3 className="text-base font-bold">
                 Saved Challenges ({challenges.length})
               </h3>
-              <span className="font-mono-num text-xs text-[var(--text-muted)]">
-                IndexedDB v2
-              </span>
             </div>
 
             {challenges.length === 0 ? (

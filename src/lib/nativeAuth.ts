@@ -22,7 +22,7 @@ declare global {
 export const ANDROID_OAUTH_REDIRECT = 'com.vantage.habittracker://auth/callback';
 export const PUBLIC_WEB_ORIGIN = 'https://vantage-habit-tracker.vercel.app';
 export const GOOGLE_DISABLED_ERROR =
-  'Google Sign-In is not enabled in your Supabase project yet. Enable Google under Supabase Dashboard → Authentication → Providers (or use Email + Password above).';
+  'Google Sign-In is currently unavailable. Please sign in with Email + Password above.';
 
 const processedAuthCodes = new Set<string>();
 

@@ -359,10 +359,10 @@ function formatSupabaseError(err: { code?: string; message?: string }): string {
     msg.includes('does not exist') ||
     msg.includes('schema cache')
   ) {
-    return 'Database tables not found. Copy & run supabase/schema.sql inside your Supabase SQL Editor.';
+    return 'Cloud sync is temporarily unavailable. Please try again in a moment.';
   }
   if (err.code === '42501' || msg.toLowerCase().includes('permission denied')) {
-    return 'Row-level security policy blocked access. Re-run supabase/schema.sql or sign in again.';
+    return 'Your session needs to be refreshed. Please sign in again.';
   }
   return msg;
 }

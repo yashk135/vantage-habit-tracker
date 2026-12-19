@@ -352,7 +352,7 @@ export function useAuth() {
       setState((s) => ({
         ...s,
         error:
-          'Configure your Supabase URL & Anon Key first to enable Google Sign-In, or use Offline Workspace below.',
+          'Google Sign-In is unavailable offline. Continue as Guest or sign in with Email.',
       }));
       return false;
     }

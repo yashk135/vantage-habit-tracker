@@ -140,7 +140,6 @@ export const DEFAULT_SETTINGS: AppSettings = {
     quick_check: 'Alt+H',
     quick_timer: 'Alt+T',
     trigger_quote: 'Alt+Q',
-    toggle_widget: 'Alt+W',
   },
   soundscape: 'off',
   show_quote_on_launch: true,

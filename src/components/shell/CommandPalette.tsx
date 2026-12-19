@@ -7,7 +7,6 @@ import {
   LayoutDashboard,
   LayoutGrid,
   PanelLeft,
-  PictureInPicture2,
   Settings,
   Table2,
   Timer,
@@ -30,7 +29,6 @@ interface CommandPaletteProps {
   onToggleSidebar: () => void;
   onQuickCheck: () => void;
   onTriggerQuote: () => void;
-  onToggleWidget: () => void;
   onQuickTimer: () => void;
 }
 
@@ -42,7 +40,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
   onToggleSidebar,
   onQuickCheck,
   onTriggerQuote,
-  onToggleWidget,
   onQuickTimer,
 }) => {
   const [query, setQuery] = useState('');
@@ -94,22 +91,12 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       },
       {
         id: 'quote',
-        label: 'Trigger Brutal / Rage Quote Screen',
+        label: 'Open Daily Quote',
         hint: 'Alt+Q',
         icon: <Flame className="w-4 h-4 text-[var(--amber)]" />,
         run: () => {
           onClose();
           onTriggerQuote();
-        },
-      },
-      {
-        id: 'widget',
-        label: 'Toggle Always-On Floating Widget',
-        hint: 'Alt+W',
-        icon: <PictureInPicture2 className="w-4 h-4" />,
-        run: () => {
-          onToggleWidget();
-          onClose();
         },
       },
       {
@@ -156,7 +143,7 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       },
       {
         id: 'nav-set',
-        label: 'Go to Settings & Appearance',
+        label: 'Go to Settings',
         hint: 'Tab',
         icon: <Settings className="w-4 h-4" />,
         run: () => {
@@ -172,7 +159,6 @@ export const CommandPalette: React.FC<CommandPaletteProps> = ({
       onQuickCheck,
       onQuickTimer,
       onToggleSidebar,
-      onToggleWidget,
       onTriggerQuote,
     ]
   );

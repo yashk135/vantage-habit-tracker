@@ -9,8 +9,6 @@ import {
   LayoutGrid,
   PanelLeftClose,
   PanelLeftOpen,
-  PictureInPicture2,
-  RefreshCw,
   Settings,
   Table2,
   Timer,
@@ -27,12 +25,10 @@ interface AppShellProps {
   profile: Profile;
   activeChallengeName?: string;
   dayProgressLabel?: string;
-  widgetVisible: boolean;
-  onToggleWidget: () => void;
+  activeTimerLabel?: string;
   onTriggerQuote: () => void;
   onOpenPalette: () => void;
   syncState?: 'synced' | 'syncing' | 'offline' | 'error' | 'local';
-  onSyncNow?: () => void;
   children: React.ReactNode;
 }
 
@@ -58,12 +54,10 @@ export const AppShell: React.FC<AppShellProps> = ({
   profile,
   activeChallengeName,
   dayProgressLabel,
-  widgetVisible,
-  onToggleWidget,
+  activeTimerLabel,
   onTriggerQuote,
   onOpenPalette,
   syncState = 'local',
-  onSyncNow,
   children,
 }) => {
   const [challengeMenuOpen, setChallengeMenuOpen] = useState<boolean>(
@@ -188,6 +182,11 @@ export const AppShell: React.FC<AppShellProps> = ({
                     <Icon className={`w-4 h-4 shrink-0 ${active ? 'text-[#84A98C]' : ''}`} />
                     <span className="truncate">{item.label}</span>
                   </span>
+                  {item.id === 'timer' && activeTimerLabel && (
+                    <span className="px-1.5 py-0.5 rounded-md font-mono-num text-[10px] font-semibold bg-[#84A98C]/15 text-[#84A98C] shrink-0">
+                      {activeTimerLabel}
+                    </span>
+                  )}
                   {isChallenge && (
                     <ChevronDown
                       className={`w-4 h-4 shrink-0 text-[var(--text-chrome-muted)] transition-transform duration-200 ${
@@ -241,88 +240,53 @@ export const AppShell: React.FC<AppShellProps> = ({
           })}
         </nav>
 
-        {/* Bottom Actions: Quote + Widget + Profile */}
+        {/* Bottom Actions: Quote + Account */}
         <div
-          className="p-4 space-y-2 border-t border-[var(--border-chrome)]"
+          className="p-4 space-y-2.5 border-t border-[var(--border-chrome)]"
           style={{ paddingBottom: 'max(1rem, env(safe-area-inset-bottom))' }}
         >
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={onTriggerQuote}
-              title="Trigger Quote (Alt+Q)"
-              className="flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-medium bg-[var(--bg-chrome-elevated)] text-[var(--text-chrome-muted)] hover:text-[var(--text-chrome)] border border-[var(--border-chrome)] transition-colors cursor-pointer"
-            >
-              <Flame className="w-3.5 h-3.5 text-[#B08949]" />
-              <span>Quote</span>
-            </button>
-            <button
-              type="button"
-              onClick={onToggleWidget}
-              title="Floating Widget (Alt+W)"
-              className={`flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-xs font-medium border transition-colors cursor-pointer ${
-                widgetVisible
-                  ? 'bg-[#84A98C]/15 text-[#84A98C] border-[#84A98C]/30'
-                  : 'bg-[var(--bg-chrome-elevated)] text-[var(--text-chrome-muted)] border-[var(--border-chrome)] hover:text-[var(--text-chrome)]'
-              }`}
-            >
-              <PictureInPicture2 className="w-3.5 h-3.5" />
-              <span>Widget</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={onTriggerQuote}
+            title="Daily Quote (Alt+Q)"
+            className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-medium bg-[var(--bg-chrome-elevated)] text-[var(--text-chrome-muted)] hover:text-[var(--text-chrome)] border border-[var(--border-chrome)] transition-colors cursor-pointer"
+          >
+            <Flame className="w-3.5 h-3.5 text-[#B08949]" />
+            <span>Daily Quote</span>
+          </button>
 
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              onClick={() => handleTabClick('settings')}
-              className="flex-1 min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/5 transition-colors cursor-pointer text-left"
-            >
-              <div className="w-8 h-8 rounded-full bg-[var(--bg-chrome-elevated)] border border-[var(--border-chrome)] flex items-center justify-center text-xs font-bold text-[#84A98C] shrink-0">
-                {(profile.display_name || 'C').slice(0, 1).toUpperCase()}
+          <button
+            type="button"
+            onClick={() => handleTabClick('settings')}
+            className="w-full min-w-0 flex items-center gap-2.5 px-2.5 py-2 rounded-xl hover:bg-white/5 transition-colors cursor-pointer text-left"
+          >
+            <div className="w-8 h-8 rounded-full bg-[var(--bg-chrome-elevated)] border border-[var(--border-chrome)] flex items-center justify-center text-xs font-bold text-[#84A98C] shrink-0">
+              {(profile.display_name || 'C').slice(0, 1).toUpperCase()}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-semibold text-[var(--text-chrome)] truncate">
+                {profile.display_name}
               </div>
-              <div className="min-w-0 flex-1">
-                <div className="text-xs font-semibold text-[var(--text-chrome)] truncate">
-                  {profile.display_name}
-                </div>
-                <div className="flex items-center gap-1.5 text-[11px] font-mono-num text-[var(--text-chrome-muted)] truncate">
+              <div className="flex items-center gap-1.5 text-[11px] font-mono-num text-[var(--text-chrome-muted)] truncate">
+                {(syncState === 'offline' || syncState === 'error') && (
                   <span
                     className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                      syncState === 'synced' || syncState === 'syncing'
-                        ? 'bg-[#84A98C]'
-                        : syncState === 'offline'
-                        ? 'bg-[#B08949]'
-                        : syncState === 'error'
-                        ? 'bg-[#B4534A]'
-                        : 'bg-[#71717A]'
-                    } ${syncState === 'syncing' ? 'animate-pulse' : ''}`}
+                      syncState === 'offline' ? 'bg-[#B08949]' : 'bg-[#B4534A]'
+                    }`}
                   />
-                  <span className="truncate">
-                    {syncState === 'synced'
-                      ? 'Cloud Synced'
-                      : syncState === 'syncing'
-                      ? 'Syncing...'
-                      : syncState === 'offline'
-                      ? 'Offline'
-                      : syncState === 'error'
-                      ? 'Sync Error'
-                      : `@${profile.handle}`}
-                  </span>
-                </div>
+                )}
+                <span className="truncate">
+                  {syncState === 'offline'
+                    ? 'Offline'
+                    : syncState === 'error'
+                    ? 'Connection issue'
+                    : profile.email && !profile.email.endsWith('.local')
+                    ? profile.email
+                    : `@${profile.handle}`}
+                </span>
               </div>
-            </button>
-            {syncState !== 'local' && onSyncNow && (
-              <button
-                type="button"
-                onClick={onSyncNow}
-                title="Sync Now"
-                className="p-2 rounded-xl text-[var(--text-chrome-muted)] hover:text-[var(--text-chrome)] hover:bg-white/5 transition-colors cursor-pointer shrink-0"
-              >
-                <RefreshCw
-                  className={`w-3.5 h-3.5 ${syncState === 'syncing' ? 'animate-spin text-[#84A98C]' : ''}`}
-                />
-              </button>
-            )}
-          </div>
+            </div>
+          </button>
         </div>
       </aside>
 
@@ -362,6 +326,17 @@ export const AppShell: React.FC<AppShellProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5">
+            {activeTimerLabel && (
+              <button
+                type="button"
+                onClick={() => handleTabClick('timer')}
+                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-[var(--accent-soft)] border border-[var(--accent)]/35 text-[var(--accent-text)] font-mono-num text-[11px] font-semibold cursor-pointer"
+                aria-label="Active Focus Timer"
+              >
+                <Timer className="w-3.5 h-3.5" />
+                <span>{activeTimerLabel}</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={onTriggerQuote}
@@ -370,19 +345,6 @@ export const AppShell: React.FC<AppShellProps> = ({
               aria-label="Daily Quote"
             >
               <Flame className="w-4 h-4" />
-            </button>
-            <button
-              type="button"
-              onClick={onToggleWidget}
-              title="Toggle Widget (Alt+W)"
-              className={`p-2 rounded-xl border cursor-pointer ${
-                widgetVisible
-                  ? 'bg-[var(--accent-soft)] border-[var(--accent)]/40 text-[var(--accent-text)]'
-                  : 'bg-[var(--bg-surface)] border-[var(--border-stone)] text-[var(--text-muted)]'
-              }`}
-              aria-label="Toggle Floating Widget"
-            >
-              <PictureInPicture2 className="w-4 h-4" />
             </button>
             <button
               type="button"
@@ -397,11 +359,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         </header>
 
         <main className="flex-1">
-          <div
-            className={`max-w-[1440px] mx-auto px-3.5 sm:px-8 pt-4 sm:pt-8 ${
-              widgetVisible ? 'pb-36 md:pb-44' : 'pb-24 md:pb-10'
-            }`}
-          >
+          <div className="max-w-[1440px] mx-auto px-3.5 sm:px-8 pt-4 sm:pt-8 pb-24 md:pb-10">
             {children}
           </div>
         </main>
@@ -449,7 +407,7 @@ export const AppShell: React.FC<AppShellProps> = ({
             },
             {
               key: 'timer',
-              label: 'Timer',
+              label: activeTimerLabel ?? 'Timer',
               aria: 'Timer',
               icon: Timer,
               active: activeTab === 'timer',
