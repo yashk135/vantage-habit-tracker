@@ -8,6 +8,7 @@ import {
   resetAllLocalData,
 } from '../../lib/storage';
 import { getSupabaseConfig } from '../../lib/supabase';
+import { APP_VERSION } from '../../lib/version';
 import type { CloudSyncStatus } from '../../hooks/useCloudSync';
 import { Button } from '../ui/Button';
 
@@ -138,6 +139,9 @@ export const DataAccountSettingsSection: React.FC<DataAccountSettingsSectionProp
                     ? 'Offline — changes are saved locally and sync when reconnected.'
                     : 'Synced automatically across your devices.'
                   : 'Guest session — progress saved on this device.'}
+              </div>
+              <div className="pt-1 font-mono-num text-[11px] text-[var(--text-subtle)]">
+                Build v{APP_VERSION}
               </div>
             </div>
 

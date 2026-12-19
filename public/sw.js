@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vantage-habit-arena-v6';
+const CACHE_NAME = 'vantage-habit-arena-v7';
 const APP_SHELL = [
   '/',
   '/index.html',

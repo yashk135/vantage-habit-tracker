@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useRef } from 'react';
+import { gsap, MOTION_EASE, MOTION_TIMING, useGSAP, useReducedMotion } from '../../lib/motion';
 
 interface DonutRingProps {
   value: number; // 0..100
@@ -23,9 +24,42 @@ export const DonutRing: React.FC<DonutRingProps> = ({
   const r = (size - strokeWidth) / 2;
   const circ = 2 * Math.PI * r;
   const offset = circ - (clamped / 100) * circ;
+  const ringRef = useRef<HTMLDivElement | null>(null);
+  const arcRef = useRef<SVGCircleElement | null>(null);
+  const prevOffsetRef = useRef<number>(circ);
+  const reducedMotion = useReducedMotion();
+
+  useGSAP(
+    () => {
+      const arc = arcRef.current;
+      if (!arc) return;
+      if (reducedMotion) {
+        prevOffsetRef.current = offset;
+        gsap.set(arc, { strokeDashoffset: offset });
+        return;
+      }
+      const fromOffset = prevOffsetRef.current;
+      gsap.fromTo(
+        arc,
+        { strokeDashoffset: fromOffset },
+        {
+          strokeDashoffset: offset,
+          duration: MOTION_TIMING.hero * 1.15,
+          ease: MOTION_EASE,
+          overwrite: 'auto',
+          onComplete: () => {
+            prevOffsetRef.current = offset;
+          },
+        }
+      );
+      prevOffsetRef.current = offset;
+    },
+    { scope: ringRef, dependencies: [offset, circ, reducedMotion] }
+  );
 
   return (
     <div
+      ref={ringRef}
       className="relative inline-flex items-center justify-center select-none"
       style={{ width: size, height: size }}
     >
@@ -39,6 +73,7 @@ export const DonutRing: React.FC<DonutRingProps> = ({
           strokeWidth={strokeWidth}
         />
         <circle
+          ref={arcRef}
           cx={size / 2}
           cy={size / 2}
           r={r}
@@ -48,7 +83,6 @@ export const DonutRing: React.FC<DonutRingProps> = ({
           strokeLinecap="round"
           strokeDasharray={circ}
           strokeDashoffset={offset}
-          style={{ transition: 'stroke-dashoffset 0.55s cubic-bezier(0.22, 1, 0.36, 1)' }}
         />
       </svg>
       <div className="absolute inset-0 flex flex-col items-center justify-center text-center">

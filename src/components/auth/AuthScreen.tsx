@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import {
   ArrowRight,
   CheckCircle2,
@@ -9,6 +9,8 @@ import {
   User,
 } from 'lucide-react';
 import { getSupabaseConfig } from '../../lib/supabase';
+import { APP_VERSION } from '../../lib/version';
+import { gsap, MOTION_EASE, MOTION_TIMING, useGSAP, useReducedMotion } from '../../lib/motion';
 
 interface AuthScreenProps {
   error: string | null;
@@ -35,6 +37,34 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   const [password, setPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
+  const heroRef = useRef<HTMLDivElement | null>(null);
+  const reducedMotion = useReducedMotion();
+
+  useGSAP(
+    () => {
+      if (reducedMotion || !heroRef.current) return;
+      gsap.fromTo(
+        '[data-auth-item]',
+        { y: 16, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: MOTION_TIMING.hero,
+          stagger: 0.08,
+          ease: MOTION_EASE,
+          clearProps: 'transform,opacity',
+        }
+      );
+      gsap.to('.auth-orbit-svg', {
+        rotation: 360,
+        duration: 54,
+        repeat: -1,
+        ease: 'none',
+        transformOrigin: '50% 50%',
+      });
+    },
+    { scope: heroRef, dependencies: [reducedMotion] }
+  );
 
   const cloudReady = getSupabaseConfig().configured;
 
@@ -66,23 +96,55 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   return (
     <div className="min-h-screen w-full grid lg:grid-cols-2 bg-[#111113]">
       {/* Left: Matte Obsidian Editorial Arena */}
-      <div className="hidden lg:flex flex-col justify-between p-12 bg-[#111113] text-[#F4F4F5] border-r border-white/10">
-        <div className="flex items-center gap-3">
+      <div
+        ref={heroRef}
+        className="relative overflow-hidden hidden lg:flex flex-col justify-between p-12 bg-[#111113] text-[#F4F4F5] border-r border-white/10"
+      >
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 360 360"
+          className="auth-orbit-svg pointer-events-none absolute -right-24 -bottom-24 w-[420px] h-[420px] opacity-[0.09]"
+        >
+          <circle
+            cx="180"
+            cy="180"
+            r="150"
+            fill="none"
+            stroke="#84A98C"
+            strokeWidth="1.2"
+            strokeDasharray="6 10"
+          />
+          <circle
+            cx="180"
+            cy="180"
+            r="105"
+            fill="none"
+            stroke="#FAF9F7"
+            strokeWidth="0.9"
+            strokeDasharray="2 12"
+          />
+          <circle cx="180" cy="30" r="4" fill="#84A98C" />
+        </svg>
+
+        <div data-auth-item className="relative z-10 flex items-center gap-3">
           <img src="/icon.svg" alt="VANTAGE" className="w-8 h-8 rounded-lg" />
           <span className="font-display text-sm font-bold tracking-tight text-[#FAF9F7]">
             VANTAGE
           </span>
         </div>
 
-        <div className="max-w-lg space-y-6">
-          <h1 className="font-display text-4xl sm:text-5xl leading-[1.08] font-bold tracking-tight text-[#FAF9F7]">
+        <div className="relative z-10 max-w-lg space-y-6">
+          <h1
+            data-auth-item
+            className="font-display text-4xl sm:text-5xl leading-[1.08] font-bold tracking-tight text-[#FAF9F7]"
+          >
             Beat yesterday. Every single day.
           </h1>
-          <p className="text-sm text-[#A1A1AA] leading-relaxed">
+          <p data-auth-item className="text-sm text-[#A1A1AA] leading-relaxed">
             N-day habit matrix, execution heatmap, lock-in focus timer, and automatic cross-device sync.
           </p>
 
-          <div className="pt-4 grid grid-cols-3 gap-4 border-t border-white/10">
+          <div data-auth-item className="pt-4 grid grid-cols-3 gap-4 border-t border-white/10">
             {[
               { k: 'N-DAY MATRIX', v: 'Any Duration' },
               { k: 'HEATMAP', v: 'Live Proof' },
@@ -98,9 +160,9 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </div>
         </div>
 
-        <div className="text-xs text-[#71717A] flex items-center gap-2">
+        <div data-auth-item className="relative z-10 text-xs text-[#71717A] flex items-center gap-2">
           <CheckCircle2 className="w-3.5 h-3.5 text-[#84A98C]" />
-          <span>Available on Web, Android & Windows Desktop</span>
+          <span>Available on Web, Android & Windows Desktop · v{APP_VERSION}</span>
         </div>
       </div>
 

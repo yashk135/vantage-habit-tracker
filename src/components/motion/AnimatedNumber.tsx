@@ -16,7 +16,8 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
   className,
 }) => {
   const spanRef = useRef<HTMLSpanElement | null>(null);
-  const currentRef = useRef<number>(value);
+  const currentRef = useRef<number>(0);
+  const mountedRef = useRef<boolean>(false);
   const reducedMotion = useReducedMotion();
 
   useGSAP(
@@ -25,15 +26,18 @@ export const AnimatedNumber: React.FC<AnimatedNumberProps> = ({
       if (!el) return;
 
       if (reducedMotion) {
+        mountedRef.current = true;
         currentRef.current = value;
         el.textContent = `${prefix}${Math.round(value)}${suffix}`;
         return;
       }
 
-      const proxy = { val: currentRef.current };
+      const startVal = mountedRef.current ? currentRef.current : 0;
+      mountedRef.current = true;
+      const proxy = { val: startVal };
       gsap.to(proxy, {
         val: value,
-        duration: MOTION_TIMING.chart,
+        duration: MOTION_TIMING.hero,
         ease: MOTION_EASE,
         overwrite: 'auto',
         onUpdate: () => {

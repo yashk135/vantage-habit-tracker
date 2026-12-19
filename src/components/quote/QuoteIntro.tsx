@@ -34,29 +34,37 @@ export const QuoteIntro: React.FC<QuoteIntroProps> = ({
   useGSAP(
     () => {
       if (reducedMotion) return;
-      const tl = gsap.timeline({ defaults: { ease: MOTION_EASE, overwrite: 'auto' } });
+      const tl = gsap.timeline({ delay: 0.08, defaults: { ease: MOTION_EASE, overwrite: 'auto' } });
       tl.fromTo(
         '.quote-line',
         { scaleX: 0, opacity: 0, transformOrigin: 'left center' },
-        { scaleX: 1, opacity: 1, duration: MOTION_TIMING.hero * 0.8 }
+        { scaleX: 1, opacity: 1, duration: MOTION_TIMING.hero * 0.9 }
       )
         .fromTo(
           '.quote-word',
-          { y: 16, opacity: 0 },
+          { y: 20, opacity: 0 },
           {
             y: 0,
             opacity: 1,
-            duration: MOTION_TIMING.standard * 1.4,
-            stagger: { amount: 0.36, from: 'start' },
+            duration: MOTION_TIMING.standard * 1.5,
+            stagger: { amount: 0.44, from: 'start' },
           },
-          '-=0.32'
+          '-=0.3'
         )
         .fromTo(
           '.quote-meta',
-          { y: 10, opacity: 0 },
-          { y: 0, opacity: 1, duration: MOTION_TIMING.standard, stagger: 0.06 },
-          '-=0.2'
+          { y: 12, opacity: 0 },
+          { y: 0, opacity: 1, duration: MOTION_TIMING.standard, stagger: 0.08 },
+          '-=0.22'
         );
+
+      gsap.to('.quote-orbit-ring', {
+        rotation: 360,
+        duration: 48,
+        repeat: -1,
+        ease: 'none',
+        transformOrigin: '50% 50%',
+      });
     },
     { scope: stageRef, dependencies: [cycleKey, reducedMotion] }
   );
@@ -79,20 +87,48 @@ export const QuoteIntro: React.FC<QuoteIntroProps> = ({
 
   return (
     <div
+      ref={stageRef}
       className="fixed inset-0 z-50 bg-[#111113] text-[#FAF9F7] flex flex-col justify-between p-6 sm:p-12 overflow-hidden select-none"
       style={{
         paddingTop: 'max(1.5rem, env(safe-area-inset-top))',
         paddingBottom: 'max(1.5rem, env(safe-area-inset-bottom))',
       }}
     >
-      {/* Subtle ambient background vignette (zero loud colors) */}
+      {/* Subtle ambient background vignette + orbital hairline reticle */}
       <div
         className="pointer-events-none absolute inset-0"
         style={{
           background:
-            'radial-gradient(circle at 50% 35%, rgba(132, 169, 140, 0.08), transparent 60%)',
+            'radial-gradient(circle at 50% 35%, rgba(132, 169, 140, 0.09), transparent 60%)',
         }}
       />
+      <div className="pointer-events-none absolute inset-0 flex items-center justify-center overflow-hidden">
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 600 600"
+          className="quote-orbit-ring shrink-0 w-[540px] h-[540px] sm:w-[760px] sm:h-[760px] opacity-[0.07]"
+        >
+          <circle
+            cx="300"
+            cy="300"
+            r="250"
+            fill="none"
+            stroke="#84A98C"
+            strokeWidth="1"
+            strokeDasharray="6 14"
+          />
+          <circle
+            cx="300"
+            cy="300"
+            r="190"
+            fill="none"
+            stroke="#FAF9F7"
+            strokeWidth="0.75"
+            strokeDasharray="2 10"
+          />
+          <circle cx="300" cy="50" r="3.5" fill="#84A98C" />
+        </svg>
+      </div>
 
       {/* Top metadata bar */}
       <div className="relative z-10 flex items-center justify-between max-w-4xl w-full mx-auto">
@@ -112,7 +148,6 @@ export const QuoteIntro: React.FC<QuoteIntroProps> = ({
 
       {/* Center Kinetic Typography Quote */}
       <div
-        ref={stageRef}
         key={cycleKey}
         className="relative z-10 max-w-4xl w-full mx-auto my-auto py-8"
       >
