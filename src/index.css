@@ -151,6 +151,11 @@
     background-color: var(--accent-soft);
     color: var(--text-ink);
   }
+
+  :focus-visible {
+    outline: 2px solid var(--accent);
+    outline-offset: 2px;
+  }
 }
 
 .font-editorial,
@@ -184,7 +189,7 @@
   background: rgba(120, 113, 108, 0.42);
 }
 
-/* Kinetic Quote Intro Animations */
+/* Kinetic Quote Intro Animations (GPU transform + opacity only) */
 @keyframes vantageLineDraw {
   from {
     transform: scaleX(0);
@@ -197,15 +202,13 @@
 }
 
 @keyframes vantageWordRise {
-  0% {
+  from {
     opacity: 0;
-    transform: translateY(18px) scale(0.985);
-    filter: blur(5px);
+    transform: translateY(16px);
   }
-  100% {
+  to {
     opacity: 1;
-    transform: translateY(0) scale(1);
-    filter: blur(0);
+    transform: translateY(0);
   }
 }
 
@@ -220,30 +223,41 @@
   }
 }
 
-@keyframes vantagePulseSlow {
-  0%, 100% {
-    opacity: 0.35;
+@keyframes vantageFadeIn {
+  from {
+    opacity: 0;
   }
-  50% {
-    opacity: 0.75;
+  to {
+    opacity: 1;
   }
 }
 
 .animate-line-draw {
   transform-origin: left center;
-  animation: vantageLineDraw 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: vantageLineDraw 0.65s cubic-bezier(0.2, 0, 0, 1) forwards;
 }
 
 .animate-word-rise {
   opacity: 0;
-  animation: vantageWordRise 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: vantageWordRise 0.52s cubic-bezier(0.2, 0, 0, 1) forwards;
 }
 
 .animate-fade-up {
   opacity: 0;
-  animation: vantageFadeUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  animation: vantageFadeUp 0.45s cubic-bezier(0.2, 0, 0, 1) forwards;
 }
 
-.animate-pulse-slow {
-  animation: vantagePulseSlow 3.6s ease-in-out infinite;
+.animate-fade-in {
+  animation: vantageFadeIn 0.16s cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

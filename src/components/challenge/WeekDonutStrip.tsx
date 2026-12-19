@@ -29,7 +29,7 @@ export const WeekDonutStrip: React.FC<WeekDonutStripProps> = ({
             key={w.week_number}
             type="button"
             onClick={() => onJumpToWeek?.(w.week_number)}
-            className="shrink-0 flex items-center gap-2 md:gap-3 px-2.5 py-1.5 md:px-3.5 md:py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-stone)] hover:border-[var(--border-stone-strong)] transition-all cursor-pointer text-left"
+            className="shrink-0 flex items-center gap-2 md:gap-3 px-2.5 py-1.5 md:px-3.5 md:py-2.5 rounded-xl bg-[var(--bg-surface)] border border-[var(--border-stone)] hover:border-[var(--border-stone-strong)] transition-[border-color,background-color] duration-150 cursor-pointer text-left"
           >
             <div className="hidden md:block">
               <DonutRing

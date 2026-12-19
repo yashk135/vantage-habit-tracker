@@ -34,7 +34,7 @@ export const Button: React.FC<ButtonProps> = ({
 
   return (
     <button
-      className={`inline-flex items-center justify-center font-medium transition-all duration-150 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${sizeCls} ${variantStyle[variant]} ${className}`}
+      className={`inline-flex items-center justify-center font-medium transition-[transform,opacity,background-color,border-color,color] duration-150 ease-out active:scale-[0.98] cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${sizeCls} ${variantStyle[variant]} ${className}`}
       {...rest}
     >
       {children}

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Plus, Sparkles } from 'lucide-react';
 import type {
   Challenge,
@@ -9,6 +9,7 @@ import type {
   HabitStats,
   Profile,
 } from '../../types';
+import { gsap, MOTION_EASE, MOTION_TIMING, useGSAP, useReducedMotion } from '../../lib/motion';
 import { Button } from '../ui/Button';
 import { HeroChallengeCard } from './HeroChallengeCard';
 import { SelfDuelCard } from './SelfDuelCard';
@@ -16,6 +17,7 @@ import { DailyTrendChart } from './DailyTrendChart';
 import { TopHabitsRank } from './TopHabitsRank';
 import { MiniHeatmap } from './MiniHeatmap';
 import { ShareCardModal } from './ShareCardModal';
+import { WinBurstCanvas } from '../motion/WinBurstCanvas';
 
 interface DashboardProps {
   profile: Profile;
@@ -44,6 +46,49 @@ export const Dashboard: React.FC<DashboardProps> = ({
 }) => {
   const [shareOpen, setShareOpen] = useState(false);
   const [seeding, setSeeding] = useState(false);
+  const [winBurstKey, setWinBurstKey] = useState(0);
+  const dashRef = useRef<HTMLDivElement | null>(null);
+  const reducedMotion = useReducedMotion();
+  const prevWinCtxRef = useRef<{ key: string; pct: number } | null>(null);
+
+  useEffect(() => {
+    if (!challenge || !analytics) {
+      prevWinCtxRef.current = null;
+      return;
+    }
+    const ctxKey = `${challenge.id}:${analytics.activeDayIndex}`;
+    const pct = analytics.ghost.today_pct;
+    const prev = prevWinCtxRef.current;
+    if (
+      prev &&
+      prev.key === ctxKey &&
+      prev.pct < challenge.win_threshold &&
+      pct >= challenge.win_threshold
+    ) {
+      setWinBurstKey((k) => k + 1);
+    }
+    prevWinCtxRef.current = { key: ctxKey, pct };
+  }, [challenge, analytics]);
+
+  useGSAP(
+    () => {
+      if (reducedMotion || !challenge) return;
+      gsap.fromTo(
+        '[data-motion-section]',
+        { y: 12, opacity: 0 },
+        {
+          y: 0,
+          opacity: 1,
+          duration: MOTION_TIMING.standard,
+          stagger: 0.06,
+          ease: MOTION_EASE,
+          overwrite: 'auto',
+          clearProps: 'transform,opacity',
+        }
+      );
+    },
+    { scope: dashRef, dependencies: [challenge?.id, reducedMotion] }
+  );
 
   if (!challenge || !analytics) {
     return (
@@ -84,18 +129,22 @@ export const Dashboard: React.FC<DashboardProps> = ({
   }
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div ref={dashRef} className="space-y-4 sm:space-y-6">
+      <WinBurstCanvas triggerKey={winBurstKey} />
+
       {/* Hero Summary Card */}
-      <HeroChallengeCard
-        challenge={challenge}
-        activeDayIndex={analytics.activeDayIndex}
-        verdict={analytics.verdict}
-        onOpenChallenge={() => onGoToChallenge('matrix')}
-        onOpenShare={() => setShareOpen(true)}
-      />
+      <div data-motion-section>
+        <HeroChallengeCard
+          challenge={challenge}
+          activeDayIndex={analytics.activeDayIndex}
+          verdict={analytics.verdict}
+          onOpenChallenge={() => onGoToChallenge('matrix')}
+          onOpenShare={() => setShareOpen(true)}
+        />
+      </div>
 
       {/* Row 2: Equal-Height Daily Trend Chart + Self-Duel Today Check-Off (Today's Check-Off first on mobile!) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6 items-stretch">
+      <div data-motion-section className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6 items-stretch">
         <div className="xl:col-span-7 order-2 xl:order-1">
           <DailyTrendChart
             days={analytics.days}
@@ -114,7 +163,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
       </div>
 
       {/* Row 3: Balanced 50/50 Top Habits Leaderboard + Arena Heatmap Preview */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-stretch">
+      <div data-motion-section className="grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 items-stretch">
         <div className="lg:col-span-6">
           <TopHabitsRank habitStats={analytics.habitStats} />
         </div>

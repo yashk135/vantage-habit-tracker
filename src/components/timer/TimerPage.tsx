@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   CheckCircle2,
   Flame,
@@ -17,7 +17,9 @@ import type {
   TimerMode,
 } from '../../types';
 import { formatClock, useTimer } from '../../hooks/useTimer';
+import { gsap, MOTION_EASE, MOTION_TIMING, useGSAP, useReducedMotion } from '../../lib/motion';
 import { Button } from '../ui/Button';
+import { WinBurstCanvas } from '../motion/WinBurstCanvas';
 
 interface TimerPageProps {
   challenge: Challenge | null;
@@ -39,25 +41,25 @@ const MODE_CARDS: {
   {
     id: 'ghost',
     title: 'Ghost Pace',
-    desc: 'Race against your longest conquered session.',
+    desc: 'Race against your longest conquered session',
     icon: Swords,
   },
   {
     id: 'no_mercy',
     title: 'No-Mercy Lock',
-    desc: 'Stopping early logs a Surrender mark on your record.',
+    desc: 'Stopping early logs a Surrender mark on your record',
     icon: ShieldAlert,
   },
   {
     id: 'overtime',
     title: 'Overtime Escalator',
-    desc: 'Crosses 00:00 into surplus minutes until you bank.',
+    desc: 'Crosses 00:00 into surplus minutes until you bank',
     icon: Zap,
   },
   {
     id: 'focus',
     title: 'Pure Focus',
-    desc: 'Clean uninterrupted countdown with zero noise.',
+    desc: 'Clean uninterrupted countdown with zero noise',
     icon: Flame,
   },
 ];
@@ -86,6 +88,33 @@ export const TimerPage: React.FC<TimerPageProps> = ({
   const timer = timerController ?? internalTimer;
 
   const [confirmSurrender, setConfirmSurrender] = useState(false);
+  const [conquerBurstKey, setConquerBurstKey] = useState(0);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const ringRef = useRef<HTMLDivElement | null>(null);
+  const prevPhaseRef = useRef(timer.phase);
+  const reducedMotion = useReducedMotion();
+
+  useEffect(() => {
+    const prev = prevPhaseRef.current;
+    if ((prev === 'running' || prev === 'overtime') && timer.phase === 'completed') {
+      setConquerBurstKey((k) => k + 1);
+    }
+    prevPhaseRef.current = timer.phase;
+  }, [timer.phase]);
+
+  useGSAP(
+    () => {
+      if (reducedMotion || !ringRef.current) return;
+      if (timer.phase === 'running' || timer.phase === 'completed') {
+        gsap.fromTo(
+          ringRef.current,
+          { scale: 0.97 },
+          { scale: 1, duration: MOTION_TIMING.standard, ease: MOTION_EASE, overwrite: 'auto' }
+        );
+      }
+    },
+    { scope: stageRef, dependencies: [timer.phase, reducedMotion] }
+  );
 
   const ringSize = 276;
   const stroke = 7;
@@ -107,7 +136,8 @@ export const TimerPage: React.FC<TimerPageProps> = ({
   const surrenderedCount = sessions.filter((s) => s.status === 'surrendered').length;
 
   return (
-    <div className="space-y-4 sm:space-y-6">
+    <div ref={stageRef} className="space-y-4 sm:space-y-6">
+      <WinBurstCanvas triggerKey={conquerBurstKey} />
       {/* Header */}
       <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
         <h1 className="font-display text-2xl sm:text-4xl font-bold text-[var(--text-ink)]">
@@ -135,7 +165,7 @@ export const TimerPage: React.FC<TimerPageProps> = ({
               type="button"
               disabled={isRunningOrPaused}
               onClick={() => timer.setMode(m.id)}
-              className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl border text-left transition-all ${
+              className={`p-3 sm:p-4 rounded-xl sm:rounded-2xl border text-left transition-[background-color,border-color,color,box-shadow] duration-150 ${
                 active
                   ? 'bg-[#111113] text-[#FAF9F7] border-[#111113] shadow-md'
                   : 'bg-[var(--bg-surface)] text-[var(--text-ink)] border-[var(--border-stone)] hover:border-[var(--border-stone-strong)]'
@@ -172,7 +202,7 @@ export const TimerPage: React.FC<TimerPageProps> = ({
       <div className="rounded-2xl sm:rounded-3xl bg-[#111113] text-[#FAF9F7] border border-white/10 p-5 sm:p-10 shadow-xl grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center">
         {/* Ring Clock */}
         <div className="lg:col-span-6 flex flex-col items-center justify-center">
-          <div className="relative flex items-center justify-center">
+          <div ref={ringRef} className="relative flex items-center justify-center">
             <svg
               viewBox={`0 0 ${ringSize} ${ringSize}`}
               className="w-[216px] h-[216px] sm:w-[276px] sm:h-[276px] -rotate-90"
@@ -230,7 +260,7 @@ export const TimerPage: React.FC<TimerPageProps> = ({
               <button
                 type="button"
                 onClick={timer.start}
-                className="inline-flex items-center gap-2 px-7 py-3 rounded-xl bg-[#FAF9F7] text-[#111113] text-sm font-semibold hover:bg-[#E4E4E7] transition-all cursor-pointer"
+                className="inline-flex items-center gap-2 px-7 py-3 rounded-xl bg-[#FAF9F7] text-[#111113] text-sm font-semibold hover:bg-[#E4E4E7] active:scale-[0.98] transition-[transform,background-color] duration-150 cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-current" />
                 <span>{timer.phase === 'completed' ? 'Lock In Again' : 'Lock In Now'}</span>
@@ -239,7 +269,7 @@ export const TimerPage: React.FC<TimerPageProps> = ({
               <button
                 type="button"
                 onClick={timer.bankOvertimeAndFinish}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#84A98C] text-[#111113] text-sm font-semibold hover:opacity-90 transition-all cursor-pointer"
+                className="inline-flex items-center gap-2 px-6 py-3 rounded-xl bg-[#84A98C] text-[#111113] text-sm font-semibold hover:opacity-90 active:scale-[0.98] transition-[transform,opacity] duration-150 cursor-pointer"
               >
                 <CheckCircle2 className="w-4 h-4" />
                 <span>Bank +{formatClock(timer.overtimeSeconds)} & Complete</span>
@@ -423,7 +453,7 @@ export const TimerPage: React.FC<TimerPageProps> = ({
               </div>
               <div className="h-2 rounded-full bg-white/10 overflow-hidden">
                 <div
-                  className="h-full bg-[#84A98C] transition-all duration-500"
+                  className="h-full bg-[#84A98C] transition-[width] duration-500"
                   style={{
                     width: `${Math.min(100, (timer.elapsedSeconds / bestGhostSeconds) * 100)}%`,
                   }}

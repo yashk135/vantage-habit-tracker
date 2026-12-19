@@ -20,7 +20,7 @@ export const ProgressBar: React.FC<ProgressBarProps> = ({
       style={{ height }}
     >
       <div
-        className="h-full rounded-full transition-all duration-500 ease-out"
+        className="h-full rounded-full transition-[width] duration-500 ease-out"
         style={{ width: `${clamped}%`, backgroundColor: color }}
       />
     </div>

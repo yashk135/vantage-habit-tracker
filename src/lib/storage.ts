@@ -899,10 +899,21 @@ export interface ParsedBackupSnapshot {
   settings?: AppSettings;
 }
 
+export const MAX_BACKUP_BYTES = 10 * 1024 * 1024;
+const MAX_IMPORT_CHALLENGES = 200;
+const MAX_IMPORT_HABITS_PER_CHALLENGE = 100;
+const MAX_IMPORT_LOGS = 100_000;
+const MAX_IMPORT_TASKS = 50_000;
+const MAX_IMPORT_SESSIONS = 50_000;
+
 export function parseBackupJSON(
   rawJson: string,
   targetUserId: string
 ): ParsedBackupSnapshot {
+  if (rawJson.length > MAX_BACKUP_BYTES) {
+    throw new Error('Backup file is too large (max 10 MB).');
+  }
+
   let parsed: unknown;
   try {
     parsed = JSON.parse(rawJson);
@@ -910,7 +921,7 @@ export function parseBackupJSON(
     throw new Error('Invalid JSON file. Choose a VANTAGE backup .json file.');
   }
 
-  if (!parsed || typeof parsed !== 'object') {
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('Backup file is empty or malformed.');
   }
 
@@ -929,18 +940,34 @@ export function parseBackupJSON(
   const challenges: Challenge[] = (
     Array.isArray(obj.challenges) ? obj.challenges : []
   )
+    .slice(0, MAX_IMPORT_CHALLENGES)
     .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
     .map((c) => {
-      const chId = String(c.id || generateId());
+      const chId = String(c.id || generateId()).slice(0, 128);
+      const rawTotalDays = Number(c.total_days || 60);
+      const clampedTotalDays = Number.isFinite(rawTotalDays)
+        ? Math.min(3650, Math.max(1, Math.round(rawTotalDays)))
+        : 60;
+      const rawThreshold = Number(c.win_threshold ?? 80);
+      const clampedThreshold = Number.isFinite(rawThreshold)
+        ? Math.min(100, Math.max(10, Math.round(rawThreshold)))
+        : 80;
       const rawHabits = Array.isArray(c.habits) ? c.habits : [];
       const habits: Habit[] = rawHabits
+        .slice(0, MAX_IMPORT_HABITS_PER_CHALLENGE)
         .filter((h): h is Record<string, unknown> => Boolean(h && typeof h === 'object'))
         .map((h, idx) => ({
-          id: String(h.id || generateId()),
+          id: String(h.id || generateId()).slice(0, 128),
           challenge_id: chId,
-          name: String(h.name || 'Habit'),
-          category: String(h.category || 'Skill'),
-          target_goal: Number(h.target_goal || c.total_days || 30),
+          name: String(h.name || 'Habit').slice(0, 120),
+          category: String(h.category || 'Skill').slice(0, 60),
+          target_goal: Math.max(
+            1,
+            Math.min(
+              clampedTotalDays,
+              Number(h.target_goal || clampedTotalDays) || clampedTotalDays
+            )
+          ),
           exempt_rest_days: Boolean(h.exempt_rest_days),
           sort_order: Number(h.sort_order ?? idx),
         }));
@@ -948,13 +975,16 @@ export function parseBackupJSON(
       return {
         id: chId,
         user_id: targetUserId,
-        name: String(c.name || 'Restored Challenge'),
-        total_days: Math.max(1, Number(c.total_days || 60)),
-        start_date: String(c.start_date || formatDateISO(new Date())),
-        win_threshold: Math.min(100, Math.max(10, Number(c.win_threshold ?? 80))),
+        name: String(c.name || 'Restored Challenge').slice(0, 120),
+        total_days: clampedTotalDays,
+        start_date: String(c.start_date || formatDateISO(new Date())).slice(0, 32),
+        win_threshold: clampedThreshold,
         strict_mode: Boolean(c.strict_mode),
         rest_weekdays: Array.isArray(c.rest_weekdays)
-          ? c.rest_weekdays.map((n) => Number(n))
+          ? c.rest_weekdays
+              .map((n) => Number(n))
+              .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6)
+              .slice(0, 7)
           : [],
         status:
           c.status === 'completed' || c.status === 'archived'
@@ -974,6 +1004,7 @@ export function parseBackupJSON(
   const logs: DailyLog[] = (
     Array.isArray(obj.daily_logs) ? obj.daily_logs : []
   )
+    .slice(0, MAX_IMPORT_LOGS)
     .filter((l): l is Record<string, unknown> => Boolean(l && typeof l === 'object'))
     .map((l) => {
       const habitId = String(l.habit_id || '');
@@ -996,14 +1027,15 @@ export function parseBackupJSON(
   const dailyTasks: DailyTask[] = (
     Array.isArray(obj.daily_tasks) ? obj.daily_tasks : []
   )
+    .slice(0, MAX_IMPORT_TASKS)
     .filter((t): t is Record<string, unknown> => Boolean(t && typeof t === 'object'))
     .map((t) => ({
-      id: String(t.id || generateId()),
+      id: String(t.id || generateId()).slice(0, 128),
       user_id: targetUserId,
-      date: String(t.date || formatDateISO(new Date())),
-      title: String(t.title || 'Task'),
+      date: String(t.date || formatDateISO(new Date())).slice(0, 32),
+      title: String(t.title || 'Task').slice(0, 200),
       completed: Boolean(t.completed),
-      tag: String(t.tag || 'Focus'),
+      tag: String(t.tag || 'Focus').slice(0, 60),
       created_at: String(t.created_at || now),
       updated_at: now,
     }));
@@ -1011,6 +1043,7 @@ export function parseBackupJSON(
   const sessions: FocusSession[] = (
     Array.isArray(obj.focus_sessions) ? obj.focus_sessions : []
   )
+    .slice(0, MAX_IMPORT_SESSIONS)
     .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
     .map((s) => {
       const chId = s.challenge_id ? String(s.challenge_id) : undefined;

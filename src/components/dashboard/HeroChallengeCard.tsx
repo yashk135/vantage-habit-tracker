@@ -3,6 +3,7 @@ import { ArrowUpRight, Award, Flame, Share2, Trophy } from 'lucide-react';
 import type { Challenge, ChallengeVerdict } from '../../types';
 import { DonutRing } from '../ui/DonutRing';
 import { Button } from '../ui/Button';
+import { AnimatedNumber } from '../motion/AnimatedNumber';
 
 interface HeroChallengeCardProps {
   challenge: Challenge;
@@ -23,15 +24,15 @@ export const HeroChallengeCard: React.FC<HeroChallengeCardProps> = ({
     <div className="rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-4 sm:p-6 shadow-[var(--shadow-card)]">
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6">
         <div className="space-y-2.5 sm:space-y-3">
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <span className="px-2.5 py-0.5 rounded-full font-mono-num text-[11px] font-medium bg-[var(--accent-soft)] text-[var(--accent-text)]">
-              DAY {activeDayIndex} OF {challenge.total_days}
+          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 font-mono-num text-[11px]">
+            <span className="px-2.5 py-0.5 rounded-full font-medium bg-[var(--accent-soft)] text-[var(--accent-text)]">
+              Day {activeDayIndex} of {challenge.total_days}
             </span>
-            <span className="px-2.5 py-0.5 rounded-full font-mono-num text-[11px] bg-[var(--bg-surface-muted)] border border-[var(--border-stone)] text-[var(--text-muted)]">
-              WIN RULE ≥ {challenge.win_threshold}%
+            <span className="px-2.5 py-0.5 rounded-full bg-[var(--bg-surface-muted)] border border-[var(--border-stone)] text-[var(--text-muted)]">
+              Target ≥ {challenge.win_threshold}%
             </span>
-            <span className="px-2.5 py-0.5 rounded-full font-mono-num text-[11px] bg-[var(--bg-surface-muted)] border border-[var(--border-stone)] text-[var(--text-ink)] font-semibold">
-              GRADE {verdict.grade}
+            <span className="px-2.5 py-0.5 rounded-full bg-[var(--bg-surface-muted)] border border-[var(--border-stone)] text-[var(--text-ink)] font-semibold">
+              Grade {verdict.grade}
             </span>
           </div>
 
@@ -68,7 +69,8 @@ export const HeroChallengeCard: React.FC<HeroChallengeCardProps> = ({
                 <span>Win / Loss</span>
               </div>
               <div className="font-mono-num text-lg font-semibold mt-0.5">
-                {verdict.wins}W – {verdict.losses}L
+                <AnimatedNumber value={verdict.wins} suffix="W" /> –{' '}
+                <AnimatedNumber value={verdict.losses} suffix="L" />
               </div>
             </div>
 
@@ -78,7 +80,7 @@ export const HeroChallengeCard: React.FC<HeroChallengeCardProps> = ({
                 <span>Current Streak</span>
               </div>
               <div className="font-mono-num text-lg font-semibold mt-0.5">
-                {verdict.current_streak}d
+                <AnimatedNumber value={verdict.current_streak} suffix="d" />
               </div>
             </div>
 
@@ -88,7 +90,7 @@ export const HeroChallengeCard: React.FC<HeroChallengeCardProps> = ({
                 <span>Best Streak</span>
               </div>
               <div className="font-mono-num text-lg font-semibold mt-0.5">
-                {verdict.longest_streak}d
+                <AnimatedNumber value={verdict.longest_streak} suffix="d" />
               </div>
             </div>
 
@@ -97,7 +99,7 @@ export const HeroChallengeCard: React.FC<HeroChallengeCardProps> = ({
                 Focus Banked
               </div>
               <div className="font-mono-num text-lg font-semibold mt-0.5">
-                {verdict.total_focus_minutes}m
+                <AnimatedNumber value={verdict.total_focus_minutes} suffix="m" />
               </div>
             </div>
           </div>

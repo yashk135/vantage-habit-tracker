@@ -4,26 +4,25 @@ import {
   ArrowUp,
   Calendar,
   Check,
+  Flame,
   Lock,
   Pencil,
   Search,
   Trash2,
 } from 'lucide-react';
-import {
-  PRESET_HABIT_CATEGORIES,
-  type CategoryName,
-  type Challenge,
-  type DailyLog,
-  type DayAnalysis,
-  type Habit,
-  type HabitStats,
-  type WeekSummary,
+import type {
+  CategoryName,
+  Challenge,
+  DailyLog,
+  DayAnalysis,
+  Habit,
+  HabitStats,
+  WeekSummary,
 } from '../../types';
 import { buildCompletedSet } from '../../lib/analytics';
-import { Button } from '../ui/Button';
-import { Modal } from '../ui/Modal';
 import { WeekDonutStrip } from './WeekDonutStrip';
 import { HabitQuickAdd } from './HabitQuickAdd';
+import { EditHabitModal } from './EditHabitModal';
 
 // Soft, refined week band headers (zero harsh saturation)
 const WEEK_BAND_COLORS = [
@@ -77,58 +76,6 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [habitFilter, setHabitFilter] = useState('');
   const [editingHabit, setEditingHabit] = useState<Habit | null>(null);
-  const [editName, setEditName] = useState('');
-  const [editPreset, setEditPreset] = useState<string>('Skill');
-  const [editCustomCat, setEditCustomCat] = useState('');
-  const [editGoalStr, setEditGoalStr] = useState<string>(
-    String(challenge.total_days)
-  );
-  const [editExemptRest, setEditExemptRest] = useState<boolean>(false);
-  const [savingEdit, setSavingEdit] = useState(false);
-
-  const openEditModal = (h: Habit) => {
-    setEditingHabit(h);
-    setEditName(h.name);
-    if (PRESET_HABIT_CATEGORIES.includes(h.category)) {
-      setEditPreset(h.category);
-      setEditCustomCat('');
-    } else {
-      setEditPreset('Custom');
-      setEditCustomCat(h.category);
-    }
-    setEditGoalStr(String(h.target_goal || challenge.total_days));
-    setEditExemptRest(Boolean(h.exempt_rest_days));
-  };
-
-  const closeEditModal = () => {
-    setEditingHabit(null);
-    setSavingEdit(false);
-  };
-
-  const handleSaveEdit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!editingHabit) return;
-    const trimmed = editName.trim();
-    if (!trimmed) return;
-    const category =
-      editPreset === 'Custom' ? editCustomCat.trim() || 'Custom' : editPreset;
-    const parsedGoal = Number.parseInt(editGoalStr, 10);
-    const clampedGoal = Number.isFinite(parsedGoal)
-      ? Math.max(1, Math.min(challenge.total_days, parsedGoal))
-      : challenge.total_days;
-    setSavingEdit(true);
-    try {
-      await onUpdateHabit(editingHabit.id, {
-        name: trimmed,
-        category,
-        target_goal: clampedGoal,
-        exempt_rest_days: editExemptRest,
-      });
-      closeEditModal();
-    } finally {
-      setSavingEdit(false);
-    }
-  };
 
   const completedSet = useMemo(() => buildCompletedSet(logs), [logs]);
 
@@ -327,7 +274,7 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                         <div className="min-w-0">
                           <button
                             type="button"
-                            onClick={() => openEditModal(h)}
+                            onClick={() => setEditingHabit(h)}
                             className="block w-full text-left font-medium text-[11px] md:text-xs leading-snug text-[var(--text-ink)] hover:text-[var(--accent-text)] transition-colors line-clamp-2 md:line-clamp-none md:truncate md:max-w-[155px] cursor-pointer"
                             title={`Edit "${h.name}"`}
                           >
@@ -350,14 +297,14 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                           </div>
                         </div>
 
-                        <div className="flex items-center gap-0.5 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity shrink-0">
+                        <div className="flex items-center gap-1 md:gap-0.5 md:opacity-0 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity shrink-0">
                           {challenge.habits.length > 1 && (
                             <>
                               <button
                                 type="button"
                                 disabled={!canReorder || idx === 0}
                                 onClick={() => void onReorderHabit(h.id, 'up')}
-                                className="p-0.5 md:p-1 rounded text-[var(--text-subtle)] hover:text-[var(--text-ink)] disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
+                                className="p-1 rounded text-[var(--text-subtle)] hover:text-[var(--text-ink)] disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
                                 aria-label={`Move ${h.name} up`}
                                 title={
                                   canReorder
@@ -373,7 +320,7 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                                   !canReorder || idx === filteredHabitStats.length - 1
                                 }
                                 onClick={() => void onReorderHabit(h.id, 'down')}
-                                className="p-0.5 md:p-1 rounded text-[var(--text-subtle)] hover:text-[var(--text-ink)] disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
+                                className="p-1 rounded text-[var(--text-subtle)] hover:text-[var(--text-ink)] disabled:opacity-25 disabled:cursor-not-allowed cursor-pointer"
                                 aria-label={`Move ${h.name} down`}
                                 title={
                                   canReorder
@@ -387,8 +334,8 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                           )}
                           <button
                             type="button"
-                            onClick={() => openEditModal(h)}
-                            className="p-0.5 md:p-1 rounded text-[var(--text-subtle)] hover:text-[var(--accent-text)] cursor-pointer"
+                            onClick={() => setEditingHabit(h)}
+                            className="p-1 rounded text-[var(--text-subtle)] hover:text-[var(--accent-text)] cursor-pointer"
                             aria-label={`Edit ${h.name}`}
                             title="Edit habit details"
                           >
@@ -398,7 +345,7 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                             <button
                               type="button"
                               onClick={() => onRemoveHabit(h.id)}
-                              className="p-0.5 md:p-1 rounded text-[var(--text-subtle)] hover:text-[var(--danger)] cursor-pointer"
+                              className="p-1 rounded text-[var(--text-subtle)] hover:text-[var(--danger)] cursor-pointer"
                               aria-label={`Delete ${h.name}`}
                               title="Delete habit"
                             >
@@ -428,10 +375,11 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                         >
                           <button
                             type="button"
+                            aria-pressed={checked}
                             disabled={isLocked || d.is_future}
                             onClick={() => onToggle(h.id, d.day_index)}
                             title={`Day ${d.day_index} (${d.date}) — ${h.name}`}
-                            className={`w-6 h-6 mx-auto rounded-md flex items-center justify-center border transition-all ${checked
+                            className={`w-6 h-6 mx-auto rounded-md flex items-center justify-center border transition-[transform,background-color,border-color,color] duration-150 active:scale-90 ${checked
                               ? 'bg-[var(--accent)] border-[var(--accent)] text-white shadow-2xs'
                               : exempt
                                 ? 'bg-transparent border-dashed border-[var(--border-stone-strong)] text-[var(--text-subtle)]'
@@ -461,13 +409,14 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
                         <span className="text-[var(--accent-text)] font-semibold">
                           {stat.completion_pct}%
                         </span>
-                        <span className="text-[var(--amber)]">
-                          {stat.longest_streak}d🔥
+                        <span className="inline-flex items-center gap-0.5 text-[var(--amber)]">
+                          <span>{stat.longest_streak}d</span>
+                          <Flame className="w-3 h-3" />
                         </span>
                       </div>
                       <div className="w-full h-1.5 rounded-full bg-[var(--border-stone)] mt-1 overflow-hidden">
                         <div
-                          className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+                          className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-300"
                           style={{ width: `${stat.completion_pct}%` }}
                         />
                       </div>
@@ -511,137 +460,12 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
       />
 
       {/* Inline Edit Habit Modal */}
-      <Modal
-        open={Boolean(editingHabit)}
-        onClose={closeEditModal}
-        title="Edit Habit"
-        maxWidth="max-w-md"
-      >
-        <form onSubmit={handleSaveEdit} className="space-y-4">
-          <div>
-            <label
-              htmlFor="edit-habit-name"
-              className="block text-xs font-medium text-[var(--text-muted)] mb-1.5"
-            >
-              Habit Name
-            </label>
-            <input
-              id="edit-habit-name"
-              type="text"
-              value={editName}
-              onChange={(e) => setEditName(e.target.value)}
-              placeholder="e.g. Read 25 Pages"
-              className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-stone)] focus:outline-none focus:border-[var(--accent)]"
-              autoFocus
-              required
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label
-                htmlFor="edit-habit-category"
-                className="block text-xs font-medium text-[var(--text-muted)] mb-1.5"
-              >
-                Category
-              </label>
-              <select
-                id="edit-habit-category"
-                value={editPreset}
-                onChange={(e) => setEditPreset(e.target.value)}
-                className="w-full px-3 py-2.5 text-xs font-medium rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-stone)] focus:outline-none focus:border-[var(--accent)]"
-              >
-                {PRESET_HABIT_CATEGORIES.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-                <option value="Custom">Custom</option>
-              </select>
-            </div>
-
-            <div>
-              <label
-                htmlFor="edit-habit-goal"
-                className="block text-xs font-medium text-[var(--text-muted)] mb-1.5"
-              >
-                Target Goal (of {challenge.total_days}d)
-              </label>
-              <input
-                id="edit-habit-goal"
-                type="number"
-                min={1}
-                max={challenge.total_days}
-                value={editGoalStr}
-                onChange={(e) => setEditGoalStr(e.target.value)}
-                onBlur={() => {
-                  const parsed = Number.parseInt(editGoalStr, 10);
-                  const safe = Number.isFinite(parsed)
-                    ? Math.max(1, Math.min(challenge.total_days, parsed))
-                    : challenge.total_days;
-                  setEditGoalStr(String(safe));
-                }}
-                className="w-full px-3 py-2.5 text-sm font-mono-num rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-stone)] focus:outline-none focus:border-[var(--accent)]"
-              />
-            </div>
-          </div>
-
-          {editPreset === 'Custom' && (
-            <div>
-              <label
-                htmlFor="edit-habit-custom-cat"
-                className="block text-xs font-medium text-[var(--text-muted)] mb-1.5"
-              >
-                Custom Category Label
-              </label>
-              <input
-                id="edit-habit-custom-cat"
-                type="text"
-                value={editCustomCat}
-                onChange={(e) => setEditCustomCat(e.target.value)}
-                placeholder="e.g. Sprint, Career, Deep Work"
-                className="w-full px-3.5 py-2 text-sm rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--accent)] focus:outline-none"
-              />
-            </div>
-          )}
-
-          <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[var(--bg-surface-muted)] border border-[var(--border-stone)] text-xs cursor-pointer">
-            <input
-              type="checkbox"
-              checked={editExemptRest}
-              onChange={(e) => setEditExemptRest(e.target.checked)}
-              className="mt-0.5 accent-[var(--accent)]"
-            />
-            <div>
-              <div className="font-semibold text-[var(--text-ink)]">
-                Exempt on scheduled rest days
-              </div>
-              <div className="text-[11px] text-[var(--text-muted)] mt-0.5">
-                Optional on rest days — skipping won&apos;t hurt your daily score percentage.
-              </div>
-            </div>
-          </label>
-
-          <div className="flex items-center justify-end gap-2 pt-2">
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={closeEditModal}
-            >
-              Cancel
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              disabled={savingEdit || !editName.trim()}
-            >
-              {savingEdit ? 'Saving...' : 'Save Changes'}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+      <EditHabitModal
+        habit={editingHabit}
+        totalDays={challenge.total_days}
+        onClose={() => setEditingHabit(null)}
+        onSave={onUpdateHabit}
+      />
     </div>
   );
 };

@@ -8,6 +8,7 @@ import type {
   HeatmapTile,
 } from '../../types';
 import { buildCompletedSet } from '../../lib/analytics';
+import { gsap, MOTION_EASE, MOTION_TIMING, useGSAP, useReducedMotion } from '../../lib/motion';
 import { HabitQuickAdd } from './HabitQuickAdd';
 
 interface HeatmapViewProps {
@@ -40,6 +41,8 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
 }) => {
   const [selectedDayIdx, setSelectedDayIdx] = useState<number>(activeDayIndex);
   const heatScrollRef = useRef<HTMLDivElement | null>(null);
+  const gridBodyRef = useRef<HTMLDivElement | null>(null);
+  const reducedMotion = useReducedMotion();
   const completedSet = useMemo(() => buildCompletedSet(logs), [logs]);
 
   useEffect(() => {
@@ -62,6 +65,28 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
     if (heatmap.length === 0) return 1;
     return Math.max(...heatmap.map((t) => t.week_col)) + 1;
   }, [heatmap]);
+
+  useGSAP(
+    () => {
+      if (reducedMotion || heatmap.length === 0) return;
+      const tiles = gridBodyRef.current?.querySelectorAll('[data-heat-tile]');
+      if (!tiles || tiles.length === 0) return;
+      gsap.fromTo(
+        tiles,
+        { opacity: 0, scale: 0.88 },
+        {
+          opacity: 1,
+          scale: 1,
+          duration: MOTION_TIMING.standard,
+          stagger: { amount: 0.28, from: 'start' },
+          ease: MOTION_EASE,
+          overwrite: 'auto',
+          clearProps: 'transform,opacity',
+        }
+      );
+    },
+    { scope: gridBodyRef, dependencies: [challenge.id, reducedMotion] }
+  );
 
   const colHeaders = useMemo(() => {
     const map = new Map<number, string>();
@@ -138,7 +163,7 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
               </div>
 
               {/* 7 Weekday Rows */}
-              <div className="space-y-1.5">
+              <div ref={gridBodyRef} className="space-y-1.5">
                 {ROW_LABELS.map((dayName, rowIdx) => (
                   <div key={dayName} className="flex items-center gap-1.5">
                     <div className="w-8.5 shrink-0 font-mono-num text-[10px] text-[var(--text-subtle)]">
@@ -155,10 +180,11 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
                       return (
                         <button
                           key={tile.date}
+                          data-heat-tile
                           type="button"
                           onClick={() => setSelectedDayIdx(tile.day_index)}
                           title={`Day ${tile.day_index} · ${tile.date} · ${tile.completion_pct}%`}
-                          className={`w-9 h-9 shrink-0 rounded-lg flex flex-col items-center justify-center leading-none transition-all cursor-pointer ${getTileStyle(
+                          className={`w-9 h-9 shrink-0 rounded-lg flex flex-col items-center justify-center leading-none transition-[opacity,transform] duration-150 cursor-pointer ${getTileStyle(
                             tile
                           )} ${
                             isSelected
@@ -224,7 +250,7 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
                     return (
                       <div
                         key={h.id}
-                        className={`group flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border transition-all ${
+                        className={`group flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border transition-[background-color,border-color,color] duration-150 ${
                           checked
                             ? 'bg-[var(--accent-soft)] border-[var(--accent)]/40 text-[var(--text-ink)]'
                             : 'bg-[var(--bg-surface-muted)] border-[var(--border-stone)] text-[var(--text-muted)] hover:border-[var(--border-stone-strong)]'

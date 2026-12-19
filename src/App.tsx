@@ -29,6 +29,7 @@ import { formatClock, useTimer } from './hooks/useTimer';
 import { useKeyboard } from './hooks/useKeyboard';
 import { AppShell } from './components/shell/AppShell';
 import { CommandPalette } from './components/shell/CommandPalette';
+import { ErrorBoundary } from './components/ui/ErrorBoundary';
 
 function preloadableLazy<TProps extends object>(
   loader: () => Promise<ComponentType<TProps>>
@@ -397,8 +398,9 @@ export function App() {
                   : 'synced'
         }
       >
-        <Suspense fallback={<ScreenLoading />}>
-          {activeTab === 'dashboard' && (
+        <ErrorBoundary>
+          <Suspense fallback={<ScreenLoading />}>
+            {activeTab === 'dashboard' && (
             <Dashboard
               profile={auth.profile}
               challenge={data.activeChallenge}
@@ -520,18 +522,19 @@ export function App() {
               setActiveTab('dashboard');
               flashToast('Local arena data cleared.');
             }}
-            onDataImported={async (summary) => {
-              const reloadedSettings = loadSettings();
-              settingsRef.current = reloadedSettings;
-              setSettings(reloadedSettings);
-              touchLocalSettingsUpdatedAt();
-              await Promise.all([data.reload(), daily.reload()]);
-              void cloudSync.triggerSync(true);
-              flashToast(summary);
-            }}
-          />
-        )}
-        </Suspense>
+              onDataImported={async (summary) => {
+                const reloadedSettings = loadSettings();
+                settingsRef.current = reloadedSettings;
+                setSettings(reloadedSettings);
+                touchLocalSettingsUpdatedAt();
+                await Promise.all([data.reload(), daily.reload()]);
+                void cloudSync.triggerSync(true);
+                flashToast(summary);
+              }}
+            />
+          )}
+          </Suspense>
+        </ErrorBoundary>
       </AppShell>
 
       {/* Command Palette (Ctrl/Cmd + K) */}

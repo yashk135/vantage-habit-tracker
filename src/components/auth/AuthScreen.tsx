@@ -138,6 +138,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <div className="flex gap-2">
               <input
                 type="text"
+                aria-label="Guest display name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder="Your name (e.g. Yash)"
@@ -163,14 +164,20 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           </div>
 
           {/* Mode Toggle */}
-          <div className="grid grid-cols-2 p-1 rounded-xl bg-[#EFECE6] text-xs font-medium">
+          <div
+            role="tablist"
+            aria-label="Authentication mode"
+            className="grid grid-cols-2 p-1 rounded-xl bg-[#EFECE6] text-xs font-medium"
+          >
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === 'login'}
               onClick={() => {
                 setMode('login');
                 onClearFeedback?.();
               }}
-              className={`py-2 rounded-lg transition-all cursor-pointer ${
+              className={`py-2 rounded-lg transition-[background-color,color,box-shadow] cursor-pointer ${
                 mode === 'login'
                   ? 'bg-white text-[#18181B] shadow-xs'
                   : 'text-[#71717A] hover:text-[#18181B]'
@@ -180,11 +187,13 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </button>
             <button
               type="button"
+              role="tab"
+              aria-selected={mode === 'signup'}
               onClick={() => {
                 setMode('signup');
                 onClearFeedback?.();
               }}
-              className={`py-2 rounded-lg transition-all cursor-pointer ${
+              className={`py-2 rounded-lg transition-[background-color,color,box-shadow] cursor-pointer ${
                 mode === 'signup'
                   ? 'bg-white text-[#18181B] shadow-xs'
                   : 'text-[#71717A] hover:text-[#18181B]'
@@ -197,8 +206,10 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
           <form onSubmit={handleSubmit} className="space-y-3">
             {mode === 'signup' && (
               <div className="relative">
-                <User className="w-4 h-4 text-[#A1A1AA] absolute left-3.5 top-3" />
+                <User className="w-4 h-4 text-[#A1A1AA] absolute left-3.5 top-3" aria-hidden="true" />
                 <input
+                  id="auth-name"
+                  aria-label="Display Name"
                   type="text"
                   autoComplete="name"
                   value={name}
@@ -211,8 +222,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             )}
 
             <div className="relative">
-              <Mail className="w-4 h-4 text-[#A1A1AA] absolute left-3.5 top-3" />
+              <Mail className="w-4 h-4 text-[#A1A1AA] absolute left-3.5 top-3" aria-hidden="true" />
               <input
+                id="auth-email"
+                aria-label="Email address"
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'auth-form-error' : undefined}
                 type="email"
                 autoComplete="email"
                 value={email}
@@ -224,8 +239,12 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </div>
 
             <div className="relative">
-              <Lock className="w-4 h-4 text-[#A1A1AA] absolute left-3.5 top-3" />
+              <Lock className="w-4 h-4 text-[#A1A1AA] absolute left-3.5 top-3" aria-hidden="true" />
               <input
+                id="auth-password"
+                aria-label="Password"
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'auth-form-error' : undefined}
                 type="password"
                 autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                 value={password}
@@ -238,14 +257,22 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             </div>
 
             {notice && (
-              <div className="rounded-xl px-3.5 py-2.5 text-xs bg-[#84A98C]/15 text-[#2F5239] border border-[#84A98C]/30 flex items-start gap-2">
-                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" />
+              <div
+                role="status"
+                aria-live="polite"
+                className="rounded-xl px-3.5 py-2.5 text-xs bg-[#84A98C]/15 text-[#2F5239] border border-[#84A98C]/30 flex items-start gap-2"
+              >
+                <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5" aria-hidden="true" />
                 <span>{notice}</span>
               </div>
             )}
 
             {error && (
-              <div className="rounded-xl px-3.5 py-2.5 text-xs bg-[#B4534A]/10 text-[#B4534A] border border-[#B4534A]/20">
+              <div
+                id="auth-form-error"
+                role="alert"
+                className="rounded-xl px-3.5 py-2.5 text-xs bg-[#B4534A]/10 text-[#B4534A] border border-[#B4534A]/20"
+              >
                 {error}
               </div>
             )}
@@ -277,7 +304,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <a
               href="/privacy.html"
               target="_blank"
-              rel="noreferrer"
+              rel="noopener noreferrer"
               className="text-[11px] text-[#78716C] hover:text-[#18181B] underline underline-offset-2"
             >
               Privacy Policy

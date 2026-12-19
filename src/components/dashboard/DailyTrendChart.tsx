@@ -1,5 +1,6 @@
-import React, { useMemo, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import type { DayAnalysis } from '../../types';
+import { gsap, MOTION_EASE, MOTION_TIMING, useGSAP, useReducedMotion } from '../../lib/motion';
 
 interface DailyTrendChartProps {
   days: DayAnalysis[];
@@ -16,6 +17,8 @@ export const DailyTrendChart: React.FC<DailyTrendChartProps> = ({
   const [range, setRange] = useState<RangeKey>('14d');
   const [chartStyle, setChartStyle] = useState<ChartStyle>('combo');
   const [hoveredDayIdx, setHoveredDayIdx] = useState<number | null>(null);
+  const svgWrapRef = useRef<HTMLDivElement | null>(null);
+  const reducedMotion = useReducedMotion();
 
   const slice = useMemo(() => {
     const elapsed = days.filter((d) => !d.is_future);
@@ -67,6 +70,54 @@ export const DailyTrendChart: React.FC<DailyTrendChartProps> = ({
 
     return { points: pts, areaPath: ap, linePath: lp, thresholdY: ty };
   }, [slice, chartW, chartH, winThreshold]);
+
+  useGSAP(
+    () => {
+      if (reducedMotion || slice.length === 0) return;
+
+      const bars = svgWrapRef.current?.querySelectorAll('.vantage-day-bar');
+      if (bars && bars.length > 0) {
+        gsap.fromTo(
+          bars,
+          { scaleY: 0, transformOrigin: '50% 100%' },
+          {
+            scaleY: 1,
+            duration: MOTION_TIMING.chart,
+            stagger: { amount: 0.22, from: 'start' },
+            ease: MOTION_EASE,
+            overwrite: 'auto',
+          }
+        );
+      }
+
+      const line = svgWrapRef.current?.querySelector<SVGPathElement>('.vantage-trend-line');
+      if (line && typeof line.getTotalLength === 'function') {
+        const len = line.getTotalLength();
+        if (len > 0) {
+          gsap.fromTo(
+            line,
+            { strokeDasharray: len, strokeDashoffset: len },
+            {
+              strokeDashoffset: 0,
+              duration: MOTION_TIMING.chart * 1.15,
+              ease: MOTION_EASE,
+              overwrite: 'auto',
+            }
+          );
+        }
+      }
+
+      const area = svgWrapRef.current?.querySelector('.vantage-trend-area');
+      if (area) {
+        gsap.fromTo(
+          area,
+          { opacity: 0 },
+          { opacity: 1, duration: MOTION_TIMING.chart, ease: MOTION_EASE, overwrite: 'auto' }
+        );
+      }
+    },
+    { scope: svgWrapRef, dependencies: [range, chartStyle, slice.length, reducedMotion] }
+  );
 
   return (
     <div className="h-full rounded-2xl bg-[var(--bg-surface)] border border-[var(--border-stone)] p-6 shadow-[var(--shadow-card)] flex flex-col justify-between gap-4">
@@ -166,7 +217,7 @@ export const DailyTrendChart: React.FC<DailyTrendChartProps> = ({
           Log your first day to populate the day-wise execution graph.
         </div>
       ) : (
-        <div className="flex-1 flex flex-col justify-center w-full overflow-x-auto">
+        <div ref={svgWrapRef} className="flex-1 flex flex-col justify-center w-full overflow-x-auto">
           <svg
             viewBox={`0 0 ${W} ${H}`}
             className="w-full h-auto max-h-[320px] overflow-visible"
@@ -243,7 +294,7 @@ export const DailyTrendChart: React.FC<DailyTrendChartProps> = ({
                   }
                   onMouseEnter={() => setHoveredDayIdx(p.day.day_index)}
                   onClick={() => setHoveredDayIdx(p.day.day_index)}
-                  className="cursor-pointer transition-opacity"
+                  className="vantage-day-bar cursor-pointer transition-opacity"
                 />
               );
             })}
@@ -251,14 +302,18 @@ export const DailyTrendChart: React.FC<DailyTrendChartProps> = ({
             {/* Smooth area fill + trend line in Combo mode */}
             {chartStyle === 'combo' && (
               <>
-                <path d={areaPath} fill="url(#vantageAreaGrad)" className="pointer-events-none" />
+                <path
+                  d={areaPath}
+                  fill="url(#vantageAreaGrad)"
+                  className="vantage-trend-area pointer-events-none"
+                />
                 <path
                   d={linePath}
                   fill="none"
                   stroke="var(--accent)"
                   strokeWidth="2.4"
                   strokeLinecap="round"
-                  className="pointer-events-none"
+                  className="vantage-trend-line pointer-events-none"
                 />
               </>
             )}

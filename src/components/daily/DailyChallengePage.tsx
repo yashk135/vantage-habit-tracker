@@ -388,7 +388,7 @@ export const DailyChallengePage: React.FC<DailyChallengePageProps> = ({
                                 ? 'No tasks — click to add'
                                 : `${done}/${list.length} completed`
                             }`}
-                            className={`w-[17px] h-[17px] shrink-0 rounded-[4px] transition-all cursor-pointer ${getTileColorClass(
+                            className={`w-[17px] h-[17px] shrink-0 rounded-[4px] transition-[transform,background-color,border-color] duration-150 cursor-pointer ${getTileColorClass(
                               tile.date
                             )} ${
                               isSelected
@@ -431,7 +431,7 @@ export const DailyChallengePage: React.FC<DailyChallengePageProps> = ({
                       key={cell.iso}
                       type="button"
                       onClick={() => handleSelectDate(cell.iso)}
-                      className={`aspect-square rounded-xl p-1.5 flex flex-col items-center justify-between transition-all cursor-pointer ${getTileColorClass(
+                      className={`aspect-square rounded-xl p-1.5 flex flex-col items-center justify-between transition-[transform,background-color,border-color] duration-150 cursor-pointer ${getTileColorClass(
                         cell.iso
                       )} ${
                         isSelected
@@ -525,7 +525,7 @@ export const DailyChallengePage: React.FC<DailyChallengePageProps> = ({
                 </div>
                 <div className="h-1.5 w-full rounded-full bg-[var(--border-stone)] overflow-hidden">
                   <div
-                    className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+                    className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-300"
                     style={{ width: `${selectedPct}%` }}
                   />
                 </div>
@@ -599,7 +599,7 @@ export const DailyChallengePage: React.FC<DailyChallengePageProps> = ({
               selectedTasks.map((task) => (
                 <div
                   key={task.id}
-                  className={`group flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border transition-all ${
+                  className={`group flex items-center justify-between gap-2.5 px-3 py-2.5 rounded-xl border transition-[background-color,border-color] duration-150 ${
                     task.completed
                       ? 'bg-[var(--accent-soft)] border-[var(--accent)]/35'
                       : 'bg-[var(--bg-surface-muted)] border-[var(--border-stone)] hover:border-[var(--border-stone-strong)]'

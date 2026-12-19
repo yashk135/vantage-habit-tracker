@@ -1,6 +1,7 @@
 import React from 'react';
 import { Check, Swords } from 'lucide-react';
 import type { DailyLog, GhostScore, Habit } from '../../types';
+import { AnimatedNumber } from '../motion/AnimatedNumber';
 
 interface SelfDuelCardProps {
   ghost: GhostScore;
@@ -49,11 +50,11 @@ export const SelfDuelCard: React.FC<SelfDuelCardProps> = ({
 
         <div className="grid grid-cols-2 gap-3">
           <div className="rounded-xl bg-[#1C1C20] border border-white/8 p-3.5">
-            <div className="font-mono-num text-[10px] uppercase tracking-wider text-[#A1A1AA]">
-              Today (Day {todayDayIndex})
+            <div className="font-mono-num text-[11px] text-[#A1A1AA]">
+              Today · Day {todayDayIndex}
             </div>
             <div className="font-mono-num text-3xl font-semibold text-[#FAF9F7] mt-1">
-              {ghost.today_pct}%
+              <AnimatedNumber value={ghost.today_pct} suffix="%" />
             </div>
             <div className="text-xs text-[#84A98C] mt-0.5">
               {completedSet.size} / {habits.length} habits logged
@@ -61,11 +62,11 @@ export const SelfDuelCard: React.FC<SelfDuelCardProps> = ({
           </div>
 
           <div className="rounded-xl bg-[#1C1C20] border border-white/8 p-3.5">
-            <div className="font-mono-num text-[10px] uppercase tracking-wider text-[#A1A1AA]">
+            <div className="font-mono-num text-[11px] text-[#A1A1AA]">
               Past-You Ghost
             </div>
             <div className="font-mono-num text-3xl font-semibold text-[#D4D4D8] mt-1">
-              {ghost.ghost_pct}%
+              <AnimatedNumber value={ghost.ghost_pct} suffix="%" />
             </div>
             <div className="text-xs text-[#71717A] mt-0.5 truncate">
               {ghost.ghost_label}
@@ -76,7 +77,7 @@ export const SelfDuelCard: React.FC<SelfDuelCardProps> = ({
 
       {/* Today's Instant Check-Off Checklist */}
       <div className="space-y-2 border-t border-white/10 pt-4">
-        <div className="flex items-center justify-between text-[11px] font-mono-num uppercase tracking-wider text-[#71717A]">
+        <div className="flex items-center justify-between text-[11px] font-mono-num text-[#71717A]">
           <span>Today’s Check-Off</span>
           <span>Shortcut: Alt+H</span>
         </div>
@@ -88,8 +89,9 @@ export const SelfDuelCard: React.FC<SelfDuelCardProps> = ({
               <button
                 key={h.id}
                 type="button"
+                aria-pressed={done}
                 onClick={() => onToggleTodayHabit(h.id, todayDayIndex)}
-                className={`w-full flex items-center justify-between gap-3 px-3 py-2 rounded-xl text-left text-xs transition-all cursor-pointer border ${
+                className={`w-full flex items-center justify-between gap-3 px-3 py-2.5 rounded-xl text-left text-xs transition-[background-color,border-color,color] duration-150 cursor-pointer border ${
                   done
                     ? 'bg-[#84A98C]/12 border-[#84A98C]/35 text-[#FAF9F7]'
                     : 'bg-[#1C1C20] border-white/6 text-[#D4D4D8] hover:border-white/18'

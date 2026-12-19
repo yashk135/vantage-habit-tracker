@@ -145,10 +145,16 @@ export const ChallengePage: React.FC<ChallengePageProps> = ({
         </div>
       </div>
 
-      {/* Explicit Challenge Sub-Tabs Bar (Synced with Left Sliding Sidebar) */}
-      <div className="border-b border-[var(--border-stone)] flex items-center gap-1">
+      {/* Explicit Challenge Sub-Tabs Bar */}
+      <div
+        role="tablist"
+        aria-label="Challenge Views"
+        className="border-b border-[var(--border-stone)] flex items-center gap-1"
+      >
         <button
           type="button"
+          role="tab"
+          aria-selected={subTab === 'matrix'}
           onClick={() => onChangeSubTab('matrix')}
           className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer -mb-px ${
             subTab === 'matrix'
@@ -162,6 +168,8 @@ export const ChallengePage: React.FC<ChallengePageProps> = ({
 
         <button
           type="button"
+          role="tab"
+          aria-selected={subTab === 'heatmap'}
           onClick={() => onChangeSubTab('heatmap')}
           className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-semibold border-b-2 transition-colors cursor-pointer -mb-px ${
             subTab === 'heatmap'

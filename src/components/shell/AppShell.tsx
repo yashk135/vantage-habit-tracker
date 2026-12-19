@@ -171,8 +171,10 @@ export const AppShell: React.FC<AppShellProps> = ({
               <div key={item.id}>
                 <button
                   type="button"
+                  aria-current={active ? 'page' : undefined}
+                  aria-expanded={isChallenge ? challengeMenuOpen : undefined}
                   onClick={() => handleTabClick(item.id)}
-                  className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-all cursor-pointer ${
+                  className={`w-full flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl text-sm font-medium transition-[background-color,color] duration-150 cursor-pointer ${
                     active
                       ? 'bg-white/10 text-[var(--text-chrome)] shadow-xs'
                       : 'text-[var(--text-chrome-muted)] hover:text-[var(--text-chrome)] hover:bg-white/5'
@@ -436,6 +438,7 @@ export const AppShell: React.FC<AppShellProps> = ({
               key={`mob-${item.key}`}
               type="button"
               aria-label={item.aria}
+              aria-current={item.active ? 'page' : undefined}
               onClick={item.onClick}
               className={`flex flex-col items-center justify-center gap-0.5 px-0.5 py-1 rounded-xl text-[10px] leading-tight font-medium transition-colors cursor-pointer min-w-0 ${
                 item.active

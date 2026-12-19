@@ -435,6 +435,33 @@ describe('JSON Backup Import validation', () => {
     expect(res.dailyTasks[0].user_id).toBe('u-new');
     expect(res.sessions[0].challenge_id).toBeUndefined();
   });
+
+  it('rejects oversized or malformed backup payloads cleanly', () => {
+    const oversized = 'x'.repeat(10 * 1024 * 1024 + 10);
+    expect(() => parseBackupJSON(oversized, 'u-1')).toThrow(/too large/i);
+    expect(() => parseBackupJSON('[1, 2, 3]', 'u-1')).toThrow(/malformed/i);
+
+    const extreme = JSON.stringify({
+      app: 'VANTAGE',
+      challenges: [
+        {
+          id: 'ch-ext',
+          name: 'A'.repeat(300),
+          total_days: 99999,
+          win_threshold: 5,
+          rest_weekdays: [0, 99, 6],
+          habits: [{ id: 'hb-ext', name: 'H'.repeat(300), category: 'C'.repeat(120) }],
+        },
+      ],
+    });
+    const clamped = parseBackupJSON(extreme, 'u-1');
+    expect(clamped.challenges[0].name).toHaveLength(120);
+    expect(clamped.challenges[0].total_days).toBe(3650);
+    expect(clamped.challenges[0].win_threshold).toBe(10);
+    expect(clamped.challenges[0].rest_weekdays).toEqual([0, 6]);
+    expect(clamped.challenges[0].habits[0].name).toHaveLength(120);
+    expect(clamped.challenges[0].habits[0].category).toHaveLength(60);
+  });
 });
 
 describe('Sync coordinator concurrency & rapid toggle guarantees', () => {
