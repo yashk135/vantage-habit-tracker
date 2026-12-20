@@ -232,6 +232,15 @@
   }
 }
 
+@keyframes vantageSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
 .animate-line-draw {
   transform-origin: left center;
   animation: vantageLineDraw 0.65s cubic-bezier(0.2, 0, 0, 1) forwards;
@@ -249,6 +258,21 @@
 
 .animate-fade-in {
   animation: vantageFadeIn 0.16s cubic-bezier(0.2, 0, 0, 1) forwards;
+}
+
+.animate-orbit-slow {
+  will-change: transform;
+  animation: vantageSpin 48s linear infinite;
+}
+
+.animate-orbit-med {
+  will-change: transform;
+  animation: vantageSpin 24s linear infinite;
+}
+
+.animate-orbit-fast {
+  will-change: transform;
+  animation: vantageSpin 14s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

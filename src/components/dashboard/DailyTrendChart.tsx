@@ -10,7 +10,7 @@ interface DailyTrendChartProps {
 type RangeKey = '7d' | '14d' | '30d' | 'all';
 type ChartStyle = 'combo' | 'bars';
 
-export const DailyTrendChart: React.FC<DailyTrendChartProps> = ({
+export const DailyTrendChart: React.FC<DailyTrendChartProps> = React.memo(({
   days,
   winThreshold,
 }) => {
@@ -377,4 +377,4 @@ export const DailyTrendChart: React.FC<DailyTrendChartProps> = ({
       </div>
     </div>
   );
-};
+});

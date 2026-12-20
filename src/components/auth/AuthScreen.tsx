@@ -45,23 +45,17 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
       if (reducedMotion || !heroRef.current) return;
       gsap.fromTo(
         '[data-auth-item]',
-        { y: 16, opacity: 0 },
+        { y: 12, opacity: 0 },
         {
           y: 0,
           opacity: 1,
-          duration: MOTION_TIMING.hero,
-          stagger: 0.08,
+          duration: MOTION_TIMING.standard * 1.4,
+          stagger: 0.06,
           ease: MOTION_EASE,
+          force3D: true,
           clearProps: 'transform,opacity',
         }
       );
-      gsap.to('.auth-orbit-svg', {
-        rotation: 360,
-        duration: 54,
-        repeat: -1,
-        ease: 'none',
-        transformOrigin: '50% 50%',
-      });
     },
     { scope: heroRef, dependencies: [reducedMotion] }
   );
@@ -103,7 +97,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
         <svg
           aria-hidden="true"
           viewBox="0 0 360 360"
-          className="auth-orbit-svg pointer-events-none absolute -right-24 -bottom-24 w-[420px] h-[420px] opacity-[0.09]"
+          className="auth-orbit-svg animate-orbit-slow pointer-events-none absolute -right-24 -bottom-24 w-[380px] h-[380px] opacity-[0.09]"
         >
           <circle
             cx="180"

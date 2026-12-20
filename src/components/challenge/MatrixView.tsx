@@ -60,7 +60,7 @@ interface MatrixViewProps {
   onRemoveHabit: (habitId: string) => Promise<void>;
 }
 
-export const MatrixView: React.FC<MatrixViewProps> = ({
+export const MatrixView: React.FC<MatrixViewProps> = React.memo(({
   challenge,
   days,
   weeks,
@@ -165,6 +165,7 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
         <div
           ref={scrollRef}
           className="overflow-auto max-h-[54vh] md:max-h-none"
+          style={{ contain: 'layout style' }}
         >
           <table className="border-collapse w-max min-w-full text-xs">
             <thead className="sticky top-0 z-20 bg-[var(--bg-surface)]">
@@ -468,4 +469,4 @@ export const MatrixView: React.FC<MatrixViewProps> = ({
       />
     </div>
   );
-};
+});

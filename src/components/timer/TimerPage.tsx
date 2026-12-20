@@ -108,32 +108,9 @@ export const TimerPage: React.FC<TimerPageProps> = ({
       if (timer.phase === 'running' || timer.phase === 'completed') {
         gsap.fromTo(
           ringRef.current,
-          { scale: 0.96 },
-          { scale: 1, duration: MOTION_TIMING.standard, ease: MOTION_EASE, overwrite: 'auto' }
+          { scale: 0.97 },
+          { scale: 1, duration: MOTION_TIMING.standard, ease: MOTION_EASE, overwrite: 'auto', clearProps: 'transform' }
         );
-      }
-      if (timer.phase === 'running' || timer.phase === 'overtime') {
-        gsap.to('.timer-orbit-svg', {
-          rotation: 360,
-          duration: timer.phase === 'overtime' ? 14 : 26,
-          repeat: -1,
-          ease: 'none',
-          transformOrigin: '50% 50%',
-        });
-        gsap.fromTo(
-          '.timer-halo-ring',
-          { opacity: 0.2 },
-          {
-            opacity: 0.65,
-            duration: 1.6,
-            repeat: -1,
-            yoyo: true,
-            ease: 'sine.inOut',
-          }
-        );
-      } else {
-        gsap.killTweensOf(['.timer-orbit-svg', '.timer-halo-ring']);
-        gsap.to('.timer-halo-ring', { opacity: 0.2, duration: MOTION_TIMING.standard });
       }
     },
     { scope: stageRef, dependencies: [timer.phase, reducedMotion] }
@@ -231,14 +208,26 @@ export const TimerPage: React.FC<TimerPageProps> = ({
               <svg
                 aria-hidden="true"
                 viewBox="0 0 300 300"
-                className="timer-orbit-svg shrink-0 w-[236px] h-[236px] sm:w-[300px] sm:h-[300px]"
+                className={`timer-orbit-svg shrink-0 w-[236px] h-[236px] sm:w-[300px] sm:h-[300px] ${
+                  timer.phase === 'overtime'
+                    ? 'animate-orbit-fast'
+                    : timer.phase === 'running'
+                    ? 'animate-orbit-med'
+                    : ''
+                }`}
               >
                 <circle
                   cx="150"
                   cy="150"
                   r="144"
                   fill="none"
-                  stroke={timer.phase === 'overtime' ? 'rgba(199,159,89,0.34)' : 'rgba(132,169,140,0.28)'}
+                  stroke={
+                    timer.phase === 'overtime'
+                      ? 'rgba(199,159,89,0.45)'
+                      : timer.phase === 'running'
+                      ? 'rgba(132,169,140,0.42)'
+                      : 'rgba(132,169,140,0.22)'
+                  }
                   strokeWidth="1.25"
                   strokeDasharray="3 9"
                   className="timer-halo-ring"

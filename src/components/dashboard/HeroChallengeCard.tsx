@@ -13,7 +13,7 @@ interface HeroChallengeCardProps {
   onOpenShare: () => void;
 }
 
-export const HeroChallengeCard: React.FC<HeroChallengeCardProps> = ({
+export const HeroChallengeCard: React.FC<HeroChallengeCardProps> = React.memo(({
   challenge,
   activeDayIndex,
   verdict,
@@ -107,4 +107,4 @@ export const HeroChallengeCard: React.FC<HeroChallengeCardProps> = ({
       </div>
     </div>
   );
-};
+});

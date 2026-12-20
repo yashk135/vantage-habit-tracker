@@ -1,4 +1,4 @@
-import React, { useRef } from 'react';
+import React, { useMemo, useRef } from 'react';
 import { Check, Swords } from 'lucide-react';
 import type { DailyLog, GhostScore, Habit } from '../../types';
 import { gsap, MOTION_EASE, MOTION_TIMING, useGSAP, useReducedMotion } from '../../lib/motion';
@@ -12,18 +12,20 @@ interface SelfDuelCardProps {
   onToggleTodayHabit: (habitId: string, dayIndex: number) => void;
 }
 
-export const SelfDuelCard: React.FC<SelfDuelCardProps> = ({
+export const SelfDuelCard: React.FC<SelfDuelCardProps> = React.memo(({
   ghost,
   todayDayIndex,
   habits,
   logs,
   onToggleTodayHabit,
 }) => {
-  const completedSet = new Set(
-    logs
-      .filter((l) => l.day_index === todayDayIndex && l.completed)
-      .map((l) => l.habit_id)
-  );
+  const completedSet = useMemo(() => {
+    const s = new Set<string>();
+    for (const l of logs) {
+      if (l.day_index === todayDayIndex && l.completed) s.add(l.habit_id);
+    }
+    return s;
+  }, [logs, todayDayIndex]);
 
   const ahead = ghost.delta_pct >= 0;
   const cardRef = useRef<HTMLDivElement | null>(null);
@@ -180,4 +182,4 @@ export const SelfDuelCard: React.FC<SelfDuelCardProps> = ({
       </div>
     </div>
   );
-};
+});

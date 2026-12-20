@@ -1,7 +1,7 @@
 {
   "name": "apex-discipline-tracker",
   "private": true,
-  "version": "1.1.0",
+  "version": "1.1.1",
   "description": "VANTAGE — Self-Competition Habit Arena",
   "author": "Yash",
   "main": "electron/main.cjs",

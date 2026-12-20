@@ -29,7 +29,7 @@ interface HeatmapViewProps {
 
 const ROW_LABELS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
 
-export const HeatmapView: React.FC<HeatmapViewProps> = ({
+export const HeatmapView: React.FC<HeatmapViewProps> = React.memo(({
   challenge,
   days,
   heatmap,
@@ -144,7 +144,11 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
             </div>
           </div>
 
-          <div ref={heatScrollRef} className="overflow-x-auto pb-2">
+          <div
+            ref={heatScrollRef}
+            className="overflow-x-auto pb-2"
+            style={{ contain: 'layout style' }}
+          >
             <div className="inline-block min-w-full">
               {/* Month + Year Header Row */}
               <div className="flex gap-1.5 pl-10 mb-1.5">
@@ -311,4 +315,4 @@ export const HeatmapView: React.FC<HeatmapViewProps> = ({
       />
     </div>
   );
-};
+});

@@ -57,7 +57,7 @@ const SECTIONS: {
   { id: 'data', label: 'Data & Account', icon: Database },
 ];
 
-export const SettingsPage: React.FC<SettingsPageProps> = ({
+export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
   profile,
   settings,
   challenges,
@@ -184,4 +184,4 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
       </div>
     </div>
   );
-};
+});

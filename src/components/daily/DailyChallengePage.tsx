@@ -91,7 +91,7 @@ function formatReadableDate(iso: string): string {
   return `${weekday}, ${month} ${d}, ${y}`;
 }
 
-export const DailyChallengePage: React.FC<DailyChallengePageProps> = ({
+export const DailyChallengePage: React.FC<DailyChallengePageProps> = React.memo(({
   tasks,
   tasksByDate,
   onAddTask,
@@ -684,4 +684,4 @@ export const DailyChallengePage: React.FC<DailyChallengePageProps> = ({
       </div>
     </div>
   );
-};
+});

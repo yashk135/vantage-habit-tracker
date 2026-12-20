@@ -65,7 +65,7 @@ interface ChallengePageProps {
   onCompleteChallenge: () => Promise<void>;
 }
 
-export const ChallengePage: React.FC<ChallengePageProps> = ({
+export const ChallengePage: React.FC<ChallengePageProps> = React.memo(({
   challenges,
   activeChallenge,
   logs,
@@ -223,4 +223,4 @@ export const ChallengePage: React.FC<ChallengePageProps> = ({
       />
     </div>
   );
-};
+});

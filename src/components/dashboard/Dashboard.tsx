@@ -35,7 +35,7 @@ interface DashboardProps {
   onLoadSampleArena: () => Promise<void>;
 }
 
-export const Dashboard: React.FC<DashboardProps> = ({
+export const Dashboard: React.FC<DashboardProps> = React.memo(({
   profile,
   challenge,
   logs,
@@ -185,4 +185,4 @@ export const Dashboard: React.FC<DashboardProps> = ({
       />
     </div>
   );
-};
+});

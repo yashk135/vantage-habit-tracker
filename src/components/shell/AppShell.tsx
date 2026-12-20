@@ -102,7 +102,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       {sidebarOpen && (
         <div
           onClick={onToggleSidebar}
-          className="md:hidden fixed inset-0 z-30 bg-black/55 backdrop-blur-xs transition-opacity"
+          className="md:hidden fixed inset-0 z-30 bg-black/65 transition-opacity"
         />
       )}
 
@@ -299,7 +299,7 @@ export const AppShell: React.FC<AppShellProps> = ({
         }`}
       >
         <header
-          className={`sticky top-0 z-20 flex items-center justify-between px-4 sm:px-8 py-3 border-b border-[var(--border-stone)] bg-[var(--bg-workspace)]/90 backdrop-blur-md ${
+          className={`sticky top-0 z-20 flex items-center justify-between px-4 sm:px-8 py-3 border-b border-[var(--border-stone)] bg-[var(--bg-workspace)]/98 ${
             sidebarOpen ? 'md:hidden' : 'flex'
           }`}
           style={{ paddingTop: 'max(0.75rem, env(safe-area-inset-top))' }}
@@ -370,7 +370,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       {/* Mobile Bottom Tab Bar (Thumb-friendly 6-way navigation; hidden on md+ desktop) */}
       <nav
         aria-label="Mobile Navigation"
-        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-stone)] bg-[var(--bg-workspace)]/95 backdrop-blur-md px-1 py-1.5 grid grid-cols-6 gap-0.5"
+        className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-stone)] bg-[var(--bg-workspace)]/98 px-1 py-1.5 grid grid-cols-6 gap-0.5"
         style={{ paddingBottom: 'max(0.375rem, env(safe-area-inset-bottom))' }}
       >
         {(

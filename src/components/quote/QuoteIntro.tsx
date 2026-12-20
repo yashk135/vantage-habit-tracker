@@ -34,37 +34,38 @@ export const QuoteIntro: React.FC<QuoteIntroProps> = ({
   useGSAP(
     () => {
       if (reducedMotion) return;
-      const tl = gsap.timeline({ delay: 0.08, defaults: { ease: MOTION_EASE, overwrite: 'auto' } });
+      const tl = gsap.timeline({ defaults: { ease: MOTION_EASE, overwrite: 'auto' } });
       tl.fromTo(
         '.quote-line',
         { scaleX: 0, opacity: 0, transformOrigin: 'left center' },
-        { scaleX: 1, opacity: 1, duration: MOTION_TIMING.hero * 0.9 }
+        { scaleX: 1, opacity: 1, duration: MOTION_TIMING.standard * 1.2, clearProps: 'transform,opacity' }
       )
         .fromTo(
           '.quote-word',
-          { y: 20, opacity: 0 },
+          { y: 14, opacity: 0 },
           {
             y: 0,
             opacity: 1,
-            duration: MOTION_TIMING.standard * 1.5,
-            stagger: { amount: 0.44, from: 'start' },
+            duration: MOTION_TIMING.standard,
+            stagger: { amount: 0.28, from: 'start' },
+            force3D: true,
+            clearProps: 'transform,opacity',
           },
-          '-=0.3'
+          '-=0.16'
         )
         .fromTo(
           '.quote-meta',
-          { y: 12, opacity: 0 },
-          { y: 0, opacity: 1, duration: MOTION_TIMING.standard, stagger: 0.08 },
-          '-=0.22'
+          { y: 8, opacity: 0 },
+          {
+            y: 0,
+            opacity: 1,
+            duration: MOTION_TIMING.micro * 1.4,
+            stagger: 0.05,
+            force3D: true,
+            clearProps: 'transform,opacity',
+          },
+          '-=0.14'
         );
-
-      gsap.to('.quote-orbit-ring', {
-        rotation: 360,
-        duration: 48,
-        repeat: -1,
-        ease: 'none',
-        transformOrigin: '50% 50%',
-      });
     },
     { scope: stageRef, dependencies: [cycleKey, reducedMotion] }
   );
@@ -106,7 +107,7 @@ export const QuoteIntro: React.FC<QuoteIntroProps> = ({
         <svg
           aria-hidden="true"
           viewBox="0 0 600 600"
-          className="quote-orbit-ring shrink-0 w-[540px] h-[540px] sm:w-[760px] sm:h-[760px] opacity-[0.07]"
+          className="quote-orbit-ring animate-orbit-slow shrink-0 w-[460px] h-[460px] sm:w-[620px] sm:h-[620px] opacity-[0.07]"
         >
           <circle
             cx="300"
