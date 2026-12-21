@@ -20,6 +20,7 @@ interface AuthScreenProps {
   onSignUp: (email: string, pw: string, name: string) => Promise<boolean>;
   onGoogle: () => Promise<boolean>;
   onLocalPreview: (name?: string) => Promise<void>;
+  onBackToWebsite?: () => void;
 }
 
 export const AuthScreen: React.FC<AuthScreenProps> = ({
@@ -30,6 +31,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
   onSignUp,
   onGoogle,
   onLocalPreview,
+  onBackToWebsite,
 }) => {
   const [mode, setMode] = useState<'login' | 'signup'>('login');
   const [name, setName] = useState('Yash');
@@ -356,12 +358,21 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             <span>{googleBusy ? 'Connecting to Google...' : 'Continue with Google'}</span>
           </button>
 
-          <div className="pt-2 text-center">
+          <div className="pt-2 flex items-center justify-center gap-4 text-[11px] text-[#78716C]">
+            {onBackToWebsite && (
+              <button
+                type="button"
+                onClick={onBackToWebsite}
+                className="hover:text-[#18181B] underline underline-offset-2 cursor-pointer"
+              >
+                Back to Website
+              </button>
+            )}
             <a
               href="/privacy.html"
               target="_blank"
               rel="noopener noreferrer"
-              className="text-[11px] text-[#78716C] hover:text-[#18181B] underline underline-offset-2"
+              className="hover:text-[#18181B] underline underline-offset-2"
             >
               Privacy Policy
             </a>

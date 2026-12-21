@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vantage-habit-arena-v8';
+const CACHE_NAME = 'vantage-habit-arena-v9';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -29,6 +29,11 @@ self.addEventListener('fetch', (event) => {
   if (event.request.method !== 'GET') return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+
+  // Never cache binary downloads or streaming video range requests in SW storage
+  if (url.pathname.startsWith('/downloads/') || url.pathname.startsWith('/media/')) {
+    return;
+  }
 
   // Never intercept or serve stale HTML for Vite JS/CSS module chunks
   if (url.pathname.startsWith('/assets/')) {

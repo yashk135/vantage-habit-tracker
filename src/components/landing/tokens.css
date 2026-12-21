@@ -1,0 +1,75 @@
+/* Hallmark · shape: workbench-product-tour · genre: modern-minimal · theme: custom · job: try · idea: "VANTAGE turns daily discipline into a self-competition score backed by real Windows, Android, and synced web execution." · vibe: "obsidian stone, muted sage victory, tabular precision, calm engineering"
+ * paper: oklch(17.5% 0.008 155) · accent: oklch(68% 0.075 152) · display: Rethink Sans · body: Inter · hero: Split counter beside an interactive 80% Duel workbench · nav: edge-aligned borderless · footer: compact ruled mast · imagery: real desktop and mobile product captures · signature: live 80% Win Rule duel control beside native Windows and Android downloads
+ * axes: dark/grotesk-sans/chromatic-sage · posture: committed · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P5 H5 E5 S5 R5 V5 · weakest: R, cut translucent blur and competing bright control fills so Obsidian grounds stay clean and calm */
+
+:root {
+  --font-display: "Rethink Sans", "Inter", system-ui, -apple-system, sans-serif;
+  --font-body: "Inter", system-ui, -apple-system, sans-serif;
+  --font-outlier: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --text-xs: 0.8125rem;
+  --text-sm: 0.875rem;
+  --text-md: 1rem;
+  --text-lg: 1.1875rem;
+  --text-title: clamp(1.25rem, 0.7vw + 0.9rem, 1.5625rem);
+  --text-section: clamp(2.125rem, 2.6vw + 1rem, 3.25rem);
+  --text-display-s: clamp(2.5rem, 3.5vw + 0.85rem, 3.75rem);
+  --text-display: clamp(2.85rem, 4.4vw + 1rem, 4.85rem);
+  --text-lead: clamp(1.0625rem, 0.35vw + 0.95rem, 1.25rem);
+
+  --color-paper: oklch(17.5% 0.008 155);
+  --color-paper-2: oklch(20.8% 0.008 155);
+  --color-paper-3: oklch(24.2% 0.009 155);
+  --color-ink: oklch(97.5% 0.004 85);
+  --color-ink-2: oklch(86% 0.008 85);
+  --color-muted: oklch(72% 0.010 85);
+  --color-rule: oklch(30% 0.010 155);
+  --color-rule-soft: oklch(25.5% 0.009 155);
+
+  --color-alabaster: oklch(96.4% 0.007 85);
+  --color-alabaster-2: oklch(93.8% 0.008 85);
+  --color-alabaster-3: oklch(98.6% 0.004 85);
+  --color-alabaster-ink: oklch(20.5% 0.008 265);
+  --color-alabaster-ink-2: oklch(38% 0.010 265);
+  --color-alabaster-muted: oklch(49% 0.010 85);
+  --color-alabaster-rule: oklch(87.5% 0.009 85);
+
+  --color-accent: oklch(71% 0.078 152);
+  --color-accent-strong: oklch(54% 0.085 152);
+  --color-accent-ink: oklch(16% 0.020 152);
+  --color-accent-soft: oklch(71% 0.078 152 / 0.14);
+  --color-amber: oklch(73% 0.115 78);
+  --color-amber-soft: oklch(73% 0.115 78 / 0.14);
+  --color-danger: oklch(64% 0.130 24);
+  --color-danger-soft: oklch(64% 0.130 24 / 0.14);
+  --color-focus: oklch(78% 0.095 152);
+  --color-white-pure: oklch(99% 0.002 85);
+  --color-track-bg: oklch(28% 0.008 155);
+
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --dur-micro: 120ms;
+  --dur-short: 220ms;
+  --dur-long: 420ms;
+
+  --container: 1380px;
+  --gutter: clamp(1.25rem, 4.2vw, 4rem);
+  --gap-columns: 2rem;
+
+  --space-3xs: 2px;
+  --space-2xs: 4px;
+  --space-xs: 8px;
+  --space-sm: 12px;
+  --space-md: 16px;
+  --space-lg: 24px;
+  --space-xl: 40px;
+  --space-2xl: 64px;
+  --space-3xl: 96px;
+  --space-4xl: 144px;
+
+  --radius-sm: 8px;
+  --radius-card: 16px;
+  --radius-pill: 999px;
+  --shadow-lift: 0 24px 60px oklch(6% 0.005 155 / 0.45);
+  --shadow-light: 0 18px 44px oklch(22% 0.010 85 / 0.08);
+}

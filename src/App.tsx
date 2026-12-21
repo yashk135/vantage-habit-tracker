@@ -32,6 +32,13 @@ import { CommandPalette } from './components/shell/CommandPalette';
 import { ErrorBoundary } from './components/ui/ErrorBoundary';
 import { AuthScreen } from './components/auth/AuthScreen';
 import { QuoteIntro } from './components/quote/QuoteIntro';
+import { getPlatformKind } from './lib/nativeAuth';
+import {
+  isExplicitLandingPath,
+  resolveInitialWebView,
+  syncBrowserPath,
+  type WebEntryView,
+} from './lib/routing';
 
 function preloadableLazy<TProps extends object>(
   loader: () => Promise<ComponentType<TProps>>
@@ -77,6 +84,9 @@ const TimerPage = preloadableLazy(() =>
 const SettingsPage = preloadableLazy(() =>
   import('./components/settings/SettingsPage').then((m) => m.SettingsPage)
 );
+const LandingSite = preloadableLazy(() =>
+  import('./components/landing/LandingSite').then((m) => m.LandingSite)
+);
 
 function ScreenLoading({ dark = false }: { dark?: boolean }) {
   return (
@@ -93,6 +103,17 @@ export function App() {
   const auth = useAuth();
   const data = useChallengeData(auth.userId);
   const daily = useDailyTasks(auth.userId);
+  const platform = getPlatformKind();
+
+  const [entryView, setEntryView] = useState<WebEntryView>(() =>
+    resolveInitialWebView({
+      platform,
+      authenticated: false,
+      pathname: typeof window !== 'undefined' ? window.location.pathname : '/',
+      search: typeof window !== 'undefined' ? window.location.search : '',
+      hash: typeof window !== 'undefined' ? window.location.hash : '',
+    })
+  );
 
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const settingsRef = useRef(settings);
@@ -451,6 +472,57 @@ export function App() {
     onNotificationFired: flashToast,
   });
 
+  useEffect(() => {
+    if (platform !== 'web') return;
+    if (auth.authenticated && !isExplicitLandingPath(window.location.pathname)) {
+      setEntryView('app');
+    }
+  }, [platform, auth.authenticated]);
+
+  useEffect(() => {
+    if (platform !== 'web') return;
+    const onPopState = () => {
+      setEntryView(
+        resolveInitialWebView({
+          platform,
+          authenticated: auth.authenticated,
+          pathname: window.location.pathname,
+          search: window.location.search,
+          hash: window.location.hash,
+        })
+      );
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [platform, auth.authenticated]);
+
+  const handleOpenWebApp = useCallback(() => {
+    setEntryView('app');
+    syncBrowserPath('app');
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  const handleBackToWebsite = useCallback(() => {
+    setEntryView('landing');
+    syncBrowserPath('landing');
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  // Web Landing Website (only shown in standard web browsers on / or /download)
+  const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+  const showLandingSite =
+    platform === 'web' &&
+    entryView === 'landing' &&
+    (isExplicitLandingPath(pathname) || (!auth.loading && !auth.authenticated));
+
+  if (showLandingSite) {
+    return (
+      <Suspense fallback={<ScreenLoading dark />}>
+        <LandingSite onOpenApp={handleOpenWebApp} />
+      </Suspense>
+    );
+  }
+
   // Loading state
   if (auth.loading) {
     return (
@@ -485,6 +557,7 @@ export function App() {
             await auth.enterLocalPreview(name);
             setShowQuoteIntro(settings.show_quote_on_launch);
           }}
+          onBackToWebsite={platform === 'web' ? handleBackToWebsite : undefined}
         />
       </Suspense>
     );

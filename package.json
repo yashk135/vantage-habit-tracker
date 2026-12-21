@@ -9,10 +9,11 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "build:native": "tsc -b && vite build --mode native",
     "preview": "vite preview",
     "test": "vitest run",
-    "desktop:build": "npm run build && electron-builder --win --x64",
-    "android:sync": "npm run build && npx cap sync android"
+    "desktop:build": "npm run build:native && electron-builder --win --x64",
+    "android:sync": "npm run build:native && npx cap sync android"
   },
   "build": {
     "appId": "com.vantage.habittracker",

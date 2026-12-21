@@ -3,6 +3,7 @@ node_modules/
 dist/
 dist-ssr/
 release-desktop/
+.hallmark/
 *.local
 
 # Android & signing secrets (keep release keystore out of git!)

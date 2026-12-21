@@ -1,0 +1,23 @@
+{
+  "rewrites": [
+    {
+      "source": "/((?!assets/|downloads/|media/|privacy\\.html|sw\\.js|manifest\\.webmanifest|icon|apple-touch-icon).*)",
+      "destination": "/index.html"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/downloads/(.*)",
+      "headers": [
+        {
+          "key": "Content-Disposition",
+          "value": "attachment"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        }
+      ]
+    }
+  ]
+}
