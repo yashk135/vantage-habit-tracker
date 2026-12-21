@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { Download, LogOut, Sparkles, Trash2, Upload } from 'lucide-react';
+import { ArrowUpRight, Download, LogOut, RefreshCw, Sparkles, Trash2, Upload } from 'lucide-react';
 import type { Challenge, Profile } from '../../types';
 import {
   exportAllDataJSON,
@@ -12,11 +12,20 @@ import { APP_VERSION } from '../../lib/version';
 import type { CloudSyncStatus } from '../../hooks/useCloudSync';
 import { Button } from '../ui/Button';
 
+export interface DataAccountUpdateState {
+  availableVersion?: string;
+  checking: boolean;
+  feedback: string | null;
+  onCheckNow: () => void;
+  onInstallUpdate: () => void;
+}
+
 interface DataAccountSettingsSectionProps {
   profile: Profile;
   challenges: Challenge[];
   authMode: 'supabase' | 'local';
   syncStatus?: CloudSyncStatus;
+  updateState?: DataAccountUpdateState;
   onDeleteChallenge: (id: string) => Promise<void>;
   onLoadSampleArena: () => Promise<void>;
   onSignOut: () => Promise<void>;
@@ -29,6 +38,7 @@ export const DataAccountSettingsSection: React.FC<DataAccountSettingsSectionProp
   challenges,
   authMode,
   syncStatus,
+  updateState,
   onDeleteChallenge,
   onLoadSampleArena,
   onSignOut,
@@ -140,9 +150,46 @@ export const DataAccountSettingsSection: React.FC<DataAccountSettingsSectionProp
                     : 'Synced automatically across your devices.'
                   : 'Guest session — progress saved on this device.'}
               </div>
-              <div className="pt-1 font-mono-num text-[11px] text-[var(--text-subtle)]">
-                Build v{APP_VERSION}
+              <div className="pt-1 flex flex-wrap items-center justify-between gap-2">
+                <span className="font-mono-num text-[11px] text-[var(--text-subtle)]">
+                  Build v{APP_VERSION}
+                </span>
+                {updateState && (
+                  <div className="flex items-center gap-2">
+                    {updateState.availableVersion && (
+                      <button
+                        type="button"
+                        onClick={updateState.onInstallUpdate}
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#84A98C]/20 text-[#3F6B4B] border border-[#84A98C]/40 text-[11px] font-semibold hover:bg-[#84A98C]/30 cursor-pointer"
+                      >
+                        <span>
+                          {updateState.availableVersion === 'latest'
+                            ? 'Reload Update'
+                            : `Get v${updateState.availableVersion}`}
+                        </span>
+                        <ArrowUpRight className="w-3 h-3" aria-hidden="true" />
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={updateState.onCheckNow}
+                      disabled={updateState.checking}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[var(--bg-surface-muted)] border border-[var(--border-stone)] text-[11px] font-medium text-[var(--text-muted)] hover:text-[var(--text-ink)] cursor-pointer disabled:opacity-50"
+                    >
+                      <RefreshCw
+                        className={`w-3 h-3 ${updateState.checking ? 'animate-spin' : ''}`}
+                        aria-hidden="true"
+                      />
+                      <span>{updateState.checking ? 'Checking...' : 'Check Updates'}</span>
+                    </button>
+                  </div>
+                )}
               </div>
+              {updateState?.feedback && (
+                <div className="text-[11px] text-[var(--accent-text)] font-medium pt-0.5">
+                  {updateState.feedback}
+                </div>
+              )}
             </div>
 
             {syncStatus?.syncError && (

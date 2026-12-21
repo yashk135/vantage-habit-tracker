@@ -16,7 +16,10 @@ import { AppearanceSettingsSection } from './AppearanceSettingsSection';
 import { QuotesSettingsSection } from './QuotesSettingsSection';
 import { ShortcutsSettingsSection } from './ShortcutsSettingsSection';
 import { RemindersSettingsSection } from './RemindersSettingsSection';
-import { DataAccountSettingsSection } from './DataAccountSettingsSection';
+import {
+  DataAccountSettingsSection,
+  type DataAccountUpdateState,
+} from './DataAccountSettingsSection';
 
 interface SettingsPageProps {
   profile: Profile;
@@ -24,6 +27,7 @@ interface SettingsPageProps {
   challenges: Challenge[];
   authMode: 'supabase' | 'local';
   syncStatus?: CloudSyncStatus;
+  updateState?: DataAccountUpdateState;
   onUpdateProfile: (patch: Partial<Profile>) => Promise<void>;
   onUpdateSettings: (patch: Partial<AppSettings>) => void;
   onUpdateReminders: (patch: Partial<AppSettings['reminders']>) => void;
@@ -63,6 +67,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
   challenges,
   authMode,
   syncStatus,
+  updateState,
   onUpdateProfile,
   onUpdateSettings,
   onUpdateReminders,
@@ -174,6 +179,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = React.memo(({
             challenges={challenges}
             authMode={authMode}
             syncStatus={syncStatus}
+            updateState={updateState}
             onDeleteChallenge={onDeleteChallenge}
             onLoadSampleArena={onLoadSampleArena}
             onSignOut={onSignOut}

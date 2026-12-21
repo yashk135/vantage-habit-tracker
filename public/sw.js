@@ -1,4 +1,4 @@
-const CACHE_NAME = 'vantage-habit-arena-v9';
+const CACHE_NAME = 'vantage-habit-arena-v10';
 const APP_SHELL = [
   '/',
   '/index.html',
@@ -8,6 +8,12 @@ const APP_SHELL = [
   '/icon-512.png',
   '/apple-touch-icon.png',
 ];
+
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
+});
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
@@ -30,8 +36,12 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
 
-  // Never cache binary downloads or streaming video range requests in SW storage
-  if (url.pathname.startsWith('/downloads/') || url.pathname.startsWith('/media/')) {
+  // Never cache update manifests, binary downloads, or streaming video range requests
+  if (
+    url.pathname === '/version.json' ||
+    url.pathname.startsWith('/downloads/') ||
+    url.pathname.startsWith('/media/')
+  ) {
     return;
   }
 

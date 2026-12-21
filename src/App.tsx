@@ -21,6 +21,7 @@ import {
   touchLocalSettingsUpdatedAt,
 } from './lib/sync';
 import { useAuth } from './hooks/useAuth';
+import { useAppUpdate } from './hooks/useAppUpdate';
 import { useChallengeData } from './hooks/useChallengeData';
 import { useDailyTasks } from './hooks/useDailyTasks';
 import { useCloudSync } from './hooks/useCloudSync';
@@ -104,6 +105,7 @@ export function App() {
   const data = useChallengeData(auth.userId);
   const daily = useDailyTasks(auth.userId);
   const platform = getPlatformKind();
+  const appUpdate = useAppUpdate(auth.authenticated && !auth.passwordRecovery);
 
   const [entryView, setEntryView] = useState<WebEntryView>(() =>
     resolveInitialWebView({
@@ -605,6 +607,24 @@ export function App() {
         activeTimerLabel={activeTimerLabel}
         onTriggerQuote={handleTriggerQuote}
         onOpenPalette={handleOpenPalette}
+        updateNotice={
+          appUpdate.availableUpdate
+            ? {
+                version: appUpdate.availableUpdate.version,
+                notes: appUpdate.availableUpdate.notes,
+                actionLabel:
+                  appUpdate.availableUpdate.platform === 'web'
+                    ? 'Refresh Now'
+                    : appUpdate.availableUpdate.platform === 'electron'
+                      ? 'Download Installer'
+                      : 'Download APK',
+                onApply: () => {
+                  void appUpdate.installUpdate();
+                },
+                onDismiss: appUpdate.dismissUpdate,
+              }
+            : null
+        }
         syncState={
           !cloudSync.isCloudActive
             ? 'local'
@@ -682,6 +702,17 @@ export function App() {
             challenges={data.challenges}
             authMode={auth.mode}
             syncStatus={cloudSync}
+            updateState={{
+              availableVersion: appUpdate.availableUpdate?.version,
+              checking: appUpdate.checking,
+              feedback: appUpdate.checkFeedback,
+              onCheckNow: () => {
+                void appUpdate.checkNow();
+              },
+              onInstallUpdate: () => {
+                void appUpdate.installUpdate();
+              },
+            }}
             onUpdateProfile={auth.updateProfile}
             onUpdateSettings={updateSettings}
             onUpdateReminders={updateReminders}

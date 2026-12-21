@@ -1,0 +1,8 @@
+{
+  "version": "1.1.1",
+  "releaseDate": "2026-12-21",
+  "notes": "Security hardening, Password Recovery, strict input validation, and in-app update notifications.",
+  "windowsUrl": "https://github.com/yashk135/vantage-habit-tracker/releases/download/v1.1.1/VANTAGE.Setup.1.1.1.exe",
+  "androidUrl": "https://vantage-habit-tracker.vercel.app/downloads/VANTAGE-v1.1.1.apk",
+  "webUrl": "https://vantage-habit-tracker.vercel.app/app"
+}

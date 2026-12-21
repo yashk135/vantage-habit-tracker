@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
+  ArrowUpRight,
   CalendarCheck2,
   ChevronDown,
   Command,
@@ -10,10 +11,20 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   Settings,
+  Sparkles,
   Table2,
   Timer,
+  X,
 } from 'lucide-react';
 import type { AppTab, ChallengeSubTab, Profile } from '../../types';
+
+export interface AppShellUpdateNotice {
+  version: string;
+  notes: string;
+  actionLabel: string;
+  onApply: () => void;
+  onDismiss: () => void;
+}
 
 interface AppShellProps {
   activeTab: AppTab;
@@ -29,6 +40,7 @@ interface AppShellProps {
   onTriggerQuote: () => void;
   onOpenPalette: () => void;
   syncState?: 'synced' | 'syncing' | 'offline' | 'error' | 'local';
+  updateNotice?: AppShellUpdateNotice | null;
   children: React.ReactNode;
 }
 
@@ -58,6 +70,7 @@ export const AppShell: React.FC<AppShellProps> = ({
   onTriggerQuote,
   onOpenPalette,
   syncState = 'local',
+  updateNotice,
   children,
 }) => {
   const [challengeMenuOpen, setChallengeMenuOpen] = useState<boolean>(
@@ -362,6 +375,45 @@ export const AppShell: React.FC<AppShellProps> = ({
 
         <main className="flex-1">
           <div className="max-w-[1440px] mx-auto px-3.5 sm:px-8 pt-4 sm:pt-8 pb-24 md:pb-10">
+            {updateNotice && (
+              <div
+                role="status"
+                aria-live="polite"
+                className="mb-4 sm:mb-6 rounded-2xl bg-[#111113] text-[#FAF9F7] border border-white/15 px-4 py-3 shadow-lg flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+                  <Sparkles className="w-4 h-4 text-[#84A98C] shrink-0 mt-0.5 sm:mt-0" aria-hidden="true" />
+                  <div className="min-w-0 text-xs">
+                    <span className="font-semibold text-[#FAF9F7]">
+                      {updateNotice.version === 'latest'
+                        ? 'Update Ready'
+                        : `VANTAGE v${updateNotice.version} Available`}
+                    </span>
+                    <span className="text-[#A1A1AA] ml-2">
+                      {updateNotice.notes}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 ml-auto shrink-0">
+                  <button
+                    type="button"
+                    onClick={updateNotice.onApply}
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#84A98C] text-[#111113] text-xs font-semibold hover:opacity-90 transition-opacity cursor-pointer"
+                  >
+                    <span>{updateNotice.actionLabel}</span>
+                    <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={updateNotice.onDismiss}
+                    aria-label="Dismiss update notification"
+                    className="p-1.5 rounded-lg text-[#A1A1AA] hover:text-[#FAF9F7] hover:bg-white/10 transition-colors cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </div>
+            )}
             {children}
           </div>
         </main>

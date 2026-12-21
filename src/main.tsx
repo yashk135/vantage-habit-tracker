@@ -12,7 +12,31 @@ const isStandardWeb =
 
 if ('serviceWorker' in navigator && import.meta.env.PROD && isStandardWeb) {
   window.addEventListener('load', () => {
-    navigator.serviceWorker.register('/sw.js').catch(() => undefined);
+    const hadController = Boolean(navigator.serviceWorker.controller);
+    let controllerReloadNotified = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => {
+      if (!hadController || controllerReloadNotified) return;
+      controllerReloadNotified = true;
+      window.dispatchEvent(new CustomEvent('vantage:sw-update'));
+    });
+
+    navigator.serviceWorker
+      .register('/sw.js')
+      .then((reg) => {
+        if (reg.waiting && hadController) {
+          window.dispatchEvent(new CustomEvent('vantage:sw-update'));
+        }
+        reg.addEventListener('updatefound', () => {
+          const installing = reg.installing;
+          if (!installing) return;
+          installing.addEventListener('statechange', () => {
+            if (installing.state === 'installed' && navigator.serviceWorker.controller) {
+              window.dispatchEvent(new CustomEvent('vantage:sw-update'));
+            }
+          });
+        });
+      })
+      .catch(() => undefined);
   });
 }
 
