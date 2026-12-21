@@ -46,7 +46,7 @@ export const PLATFORM_DOWNLOADS: Record<'windows' | 'android', PlatformDownloadS
     label: 'Android APK',
     buttonText: 'Download APK',
     version: `v${APP_VERSION}`,
-    fileSize: '1.33 MB',
+    fileSize: '1.84 MB',
     requirement: 'Android 8.0 or later',
     filename: ANDROID_APK_FILENAME,
     url: `/downloads/${ANDROID_APK_FILENAME}`,

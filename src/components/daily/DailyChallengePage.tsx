@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import type { DailyTask } from '../../types';
 import { addDaysISO, formatDateISO } from '../../lib/storage';
+import { sanitizeISODate, sanitizeText } from '../../lib/validation';
 import { Button } from '../ui/Button';
 
 interface DailyChallengePageProps {
@@ -183,20 +184,22 @@ export const DailyChallengePage: React.FC<DailyChallengePageProps> = React.memo(
   }, [viewYear, viewMonth]);
 
   const handleSelectDate = (iso: string) => {
-    setSelectedDate(iso);
-    const [y, m] = iso.split('-').map(Number);
+    const safeIso = sanitizeISODate(iso, todayISO);
+    setSelectedDate(safeIso);
+    const [y, m] = safeIso.split('-').map(Number);
     setViewYear(y);
     setViewMonth(m - 1);
   };
 
   const handleAddSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle.trim()) return;
+    const cleanedTitle = sanitizeText(newTitle, 200, '');
+    if (!cleanedTitle) return;
     const finalTag =
       tagChoice === 'Custom'
-        ? customTagInput.trim() || 'Custom'
+        ? sanitizeText(customTagInput, 60, 'Custom')
         : tagChoice;
-    await onAddTask(selectedDate, newTitle, finalTag);
+    await onAddTask(selectedDate, cleanedTitle, finalTag);
     setNewTitle('');
     if (tagChoice === 'Custom') setCustomTagInput('');
   };
@@ -538,6 +541,7 @@ export const DailyChallengePage: React.FC<DailyChallengePageProps> = React.memo(
             <div className="flex gap-2">
               <input
                 type="text"
+                maxLength={200}
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
                 placeholder={`Add habit or task for ${selectedDate.slice(5)}...`}
@@ -580,6 +584,7 @@ export const DailyChallengePage: React.FC<DailyChallengePageProps> = React.memo(
             {tagChoice === 'Custom' && (
               <input
                 type="text"
+                maxLength={60}
                 value={customTagInput}
                 onChange={(e) => setCustomTagInput(e.target.value)}
                 placeholder="Write custom label (e.g. Gym, Study)..."

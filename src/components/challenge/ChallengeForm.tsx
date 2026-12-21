@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { Plus, ShieldAlert, Trash2 } from 'lucide-react';
-import { PRESET_HABIT_CATEGORIES, type CategoryName, type Habit } from '../../types';
+import type { CategoryName, Habit } from '../../types';
+import { PRESET_HABIT_CATEGORIES } from '../../types';
 import { formatDateISO } from '../../lib/storage';
+import { sanitizeISODate, sanitizeText } from '../../lib/validation';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 
@@ -100,27 +102,28 @@ export const ChallengeForm: React.FC<ChallengeFormProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const validHabits = habits.filter((h) => h.name.trim().length > 0);
-    if (!name.trim() || validHabits.length === 0) return;
+    const validHabits = habits.filter((h) => sanitizeText(h.name, 120, '').length > 0);
+    const cleanTitle = sanitizeText(name, 120, '');
+    if (!cleanTitle || validHabits.length === 0) return;
     setSubmitting(true);
     try {
       await onSubmit({
-        name: name.trim(),
-        total_days: totalDays,
-        start_date: startDate,
-        win_threshold: winThreshold,
-        strict_mode: strictMode,
+        name: cleanTitle,
+        total_days: Math.max(1, Math.min(3650, Math.round(totalDays || 1))),
+        start_date: sanitizeISODate(startDate, formatDateISO(new Date())),
+        win_threshold: Math.max(10, Math.min(100, Math.round(winThreshold || 80))),
+        strict_mode: Boolean(strictMode),
         rest_weekdays: restWeekdays,
-        habits: validHabits.map((h) => {
+        habits: validHabits.slice(0, 100).map((h) => {
           const category: CategoryName =
             h.presetCategory === 'Custom'
-              ? h.customCategory.trim() || 'Custom'
+              ? sanitizeText(h.customCategory, 60, 'Custom')
               : h.presetCategory;
           return {
-            name: h.name.trim(),
+            name: sanitizeText(h.name, 120, 'Habit'),
             category,
-            target_goal: Math.min(totalDays, Math.max(1, h.target_goal || totalDays)),
-            exempt_rest_days: h.exempt_rest_days,
+            target_goal: Math.min(totalDays, Math.max(1, Math.round(h.target_goal || totalDays))),
+            exempt_rest_days: Boolean(h.exempt_rest_days),
           };
         }),
       });
@@ -154,6 +157,7 @@ export const ChallengeForm: React.FC<ChallengeFormProps> = ({
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
         <Input
           label="Challenge Title"
+          maxLength={120}
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="e.g. 100-Day Monk Mode"

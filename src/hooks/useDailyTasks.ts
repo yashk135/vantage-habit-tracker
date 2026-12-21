@@ -8,6 +8,7 @@ import {
   nextMonotonicIso,
   saveDailyTask,
 } from '../lib/storage';
+import { sanitizeISODate, sanitizeText } from '../lib/validation';
 
 export function useDailyTasks(userId: string) {
   const [loading, setLoading] = useState(true);
@@ -52,16 +53,18 @@ export function useDailyTasks(userId: string) {
 
   const addTask = useCallback(
     async (date: string, title: string, tag = 'Focus') => {
-      const trimmed = title.trim();
+      const trimmed = sanitizeText(title, 200, '');
       if (!trimmed) return;
+      const safeDate = sanitizeISODate(date, formatDateISO(new Date()));
+      const safeTag = sanitizeText(tag, 60, 'Focus');
       const now = nextMonotonicIso();
       const task: DailyTask = {
         id: generateId(),
         user_id: userId,
-        date,
+        date: safeDate,
         title: trimmed,
         completed: false,
-        tag,
+        tag: safeTag,
         created_at: now,
         updated_at: now,
       };
@@ -88,7 +91,7 @@ export function useDailyTasks(userId: string) {
   }, []);
 
   const renameTask = useCallback(async (id: string, title: string) => {
-    const trimmed = title.trim();
+    const trimmed = sanitizeText(title, 200, '');
     if (!trimmed) return;
     const current = tasksRef.current.find((t) => t.id === id);
     if (!current) return;

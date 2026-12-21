@@ -1,4 +1,5 @@
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
+import { isSafeHttpUrl } from './validation';
 
 function getEnvCredentials(): { url: string; anonKey: string } {
   const env = (import.meta as { env?: Record<string, unknown> }).env ?? {};
@@ -47,12 +48,7 @@ function normalizeUrl(raw: string): string {
 }
 
 function isValidHttpUrl(value: string): boolean {
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
-  } catch {
-    return false;
-  }
+  return isSafeHttpUrl(value, { allowLocalHttp: true });
 }
 
 function notifyConfigListeners(): void {
@@ -149,20 +145,33 @@ export function saveRuntimeSupabaseConfig(
   rawUrl: string,
   rawAnonKey: string
 ): { ok: boolean; error?: string } {
+  const env = (import.meta as { env?: Record<string, unknown> }).env ?? {};
+  const isTest =
+    env.MODE === 'test' ||
+    (typeof process !== 'undefined' && Boolean(process.env?.VITEST));
+  const rawEnv = getEnvCredentials();
+  if (!isTest && rawEnv.url && rawEnv.anonKey) {
+    return {
+      ok: false,
+      error: 'Cloud credentials are locked by build configuration.',
+    };
+  }
+
   const url = normalizeUrl(rawUrl);
   const anonKey = rawAnonKey.trim();
+  const isDev = Boolean(env.DEV);
 
-  if (!url || !isValidHttpUrl(url)) {
+  if (!url || !isSafeHttpUrl(url, { allowLocalHttp: isDev })) {
     return {
       ok: false,
       error: 'Enter a valid Supabase Project URL starting with https://',
     };
   }
 
-  if (!anonKey || anonKey.length < 20) {
+  if (!anonKey || anonKey.length < 20 || anonKey.length > 512) {
     return {
       ok: false,
-      error: 'Enter a valid Supabase anon / publishable key.',
+      error: 'Enter a valid Supabase publishable/anon key.',
     };
   }
 

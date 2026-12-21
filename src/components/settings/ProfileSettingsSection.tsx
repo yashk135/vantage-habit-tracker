@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Users } from 'lucide-react';
 import type { Profile } from '../../types';
+import { sanitizeHandle, sanitizeText } from '../../lib/validation';
 import { Button } from '../ui/Button';
 import { Input } from '../ui/Input';
 
@@ -33,11 +34,10 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
   const saveProfileForm = async (e: React.FormEvent) => {
     e.preventDefault();
     await onUpdateProfile({
-      display_name: displayName.trim() || 'Challenger',
-      handle:
-        handle.trim().toLowerCase().replace(/[^a-z0-9_]/g, '') || 'challenger',
-      bio: bio.trim(),
-      oath: oath.trim(),
+      display_name: sanitizeText(displayName, 80, 'Challenger'),
+      handle: sanitizeHandle(handle, 'challenger'),
+      bio: sanitizeText(bio, 400, '', { preserveNewlines: true }),
+      oath: sanitizeText(oath, 240, ''),
       is_public: isPublic,
     });
     setSavedMsg('Saved');
@@ -54,11 +54,13 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
               label="Display Name"
+              maxLength={80}
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
             />
             <Input
               label="Handle"
+              maxLength={32}
               value={handle}
               onChange={(e) => setHandle(e.target.value)}
             />
@@ -74,6 +76,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
             <input
               id="profile-motto"
               type="text"
+              maxLength={240}
               value={oath}
               onChange={(e) => setOath(e.target.value)}
               className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-[var(--bg-surface)] border border-[var(--border-stone-strong)] focus:outline-none focus:border-[var(--accent)]"
@@ -90,6 +93,7 @@ export const ProfileSettingsSection: React.FC<ProfileSettingsSectionProps> = ({
             <textarea
               id="profile-bio"
               rows={4}
+              maxLength={400}
               value={bio}
               onChange={(e) => setBio(e.target.value)}
               className="w-full px-3.5 py-2.5 text-sm rounded-xl bg-[var(--bg-surface)] border border-[var(--border-stone-strong)] focus:outline-none focus:border-[var(--accent)]"

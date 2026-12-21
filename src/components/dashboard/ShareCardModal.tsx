@@ -5,6 +5,7 @@ import { Modal } from '../ui/Modal';
 import { Button } from '../ui/Button';
 import { renderDisciplineShareCard } from '../../lib/shareCard';
 import { getNextQuote } from '../../lib/quotes';
+import { sanitizeFilename } from '../../lib/validation';
 
 interface ShareCardModalProps {
   open: boolean;
@@ -44,7 +45,7 @@ export const ShareCardModal: React.FC<ShareCardModalProps> = ({
   const handleDownload = () => {
     if (!dataUrl) return;
     const link = document.createElement('a');
-    link.download = `vantage-${challenge.name.toLowerCase().replace(/\s+/g, '-')}-day${verdict.elapsed_days}.png`;
+    link.download = `${sanitizeFilename(`vantage-${challenge.name}-day${verdict.elapsed_days}`, 'vantage-card')}.png`;
     link.href = dataUrl;
     link.click();
   };

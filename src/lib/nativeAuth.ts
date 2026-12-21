@@ -1,6 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { Capacitor } from '@capacitor/core';
 import { getSupabaseConfig } from './supabase';
+import { isSafeHttpUrl } from './validation';
 
 export type AppPlatformKind = 'electron' | 'capacitor' | 'web';
 
@@ -44,10 +45,61 @@ export function getPlatformKind(): AppPlatformKind {
 }
 
 export function getEmailRedirectTarget(): string | undefined {
-  if (getPlatformKind() === 'web') {
-    return typeof window !== 'undefined' ? window.location.origin : undefined;
+  if (getPlatformKind() === 'web' && typeof window !== 'undefined') {
+    const origin = window.location.origin;
+    return isSafeHttpUrl(origin, { allowLocalHttp: true })
+      ? origin
+      : PUBLIC_WEB_ORIGIN;
   }
   return PUBLIC_WEB_ORIGIN;
+}
+
+export function getPasswordRecoveryRedirectTarget(): string {
+  const base = getEmailRedirectTarget() ?? PUBLIC_WEB_ORIGIN;
+  return `${base.replace(/\/+$/, '')}/app`;
+}
+
+export function isTrustedAuthCallbackUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    if (
+      parsed.protocol === 'com.vantage.habittracker:' &&
+      parsed.hostname === 'auth'
+    ) {
+      return true;
+    }
+    if (
+      parsed.protocol === 'http:' &&
+      (parsed.hostname === '127.0.0.1' || parsed.hostname === 'localhost') &&
+      parsed.pathname.startsWith('/auth/callback')
+    ) {
+      return true;
+    }
+    if (parsed.protocol === 'https:' && parsed.hostname === 'vantage-habit-tracker.vercel.app') {
+      return true;
+    }
+    if (
+      typeof window !== 'undefined' &&
+      parsed.origin === window.location.origin &&
+      isSafeHttpUrl(parsed.origin, { allowLocalHttp: true })
+    ) {
+      return true;
+    }
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function mapFriendlyAuthCallbackError(rawDesc: string): string {
+  const lower = rawDesc.toLowerCase();
+  if (lower.includes('expired') || lower.includes('otp_expired')) {
+    return 'This verification or password reset link has expired. Request a new link.';
+  }
+  if (lower.includes('access_denied')) {
+    return 'Sign-in was cancelled or denied.';
+  }
+  return rawDesc;
 }
 
 export async function handleSupabaseRedirectCallback(
@@ -55,6 +107,9 @@ export async function handleSupabaseRedirectCallback(
   rawUrl: string
 ): Promise<{ ok: boolean; error?: string }> {
   try {
+    if (!isTrustedAuthCallbackUrl(rawUrl)) {
+      return { ok: false, error: 'Blocked untrusted authentication redirect URL.' };
+    }
     const parsed = new URL(rawUrl);
     const hashParams = new URLSearchParams(
       parsed.hash.startsWith('#') ? parsed.hash.slice(1) : parsed.hash
@@ -66,7 +121,8 @@ export async function handleSupabaseRedirectCallback(
       parsed.searchParams.get('error') ||
       hashParams.get('error');
     if (errDesc) {
-      return { ok: false, error: decodeURIComponent(errDesc.replace(/\+/g, ' ')) };
+      const decoded = decodeURIComponent(errDesc.replace(/\+/g, ' '));
+      return { ok: false, error: mapFriendlyAuthCallbackError(decoded) };
     }
 
     const code = parsed.searchParams.get('code') || hashParams.get('code');
@@ -171,7 +227,9 @@ export async function performGoogleOAuthSignIn(
       },
     });
     if (error) return { ok: false, error: error.message };
-    if (!data?.url) return { ok: false, error: 'Missing OAuth URL from Supabase.' };
+    if (!data?.url || !isSafeHttpUrl(data.url)) {
+      return { ok: false, error: 'Blocked invalid OAuth URL from authentication provider.' };
+    }
     try {
       await bridge.openExternal(data.url);
     } catch (err) {
@@ -192,7 +250,9 @@ export async function performGoogleOAuthSignIn(
       },
     });
     if (error) return { ok: false, error: error.message };
-    if (!data?.url) return { ok: false, error: 'Missing OAuth URL from Supabase.' };
+    if (!data?.url || !isSafeHttpUrl(data.url)) {
+      return { ok: false, error: 'Blocked invalid OAuth URL from authentication provider.' };
+    }
     try {
       const { Browser } = await import('@capacitor/browser');
       await Browser.open({ url: data.url });

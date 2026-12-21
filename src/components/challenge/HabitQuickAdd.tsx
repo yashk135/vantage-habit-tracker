@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { PRESET_HABIT_CATEGORIES, type CategoryName } from '../../types';
+import { sanitizeText } from '../../lib/validation';
 import { Button } from '../ui/Button';
 
 interface HabitQuickAddProps {
@@ -28,11 +29,11 @@ export const HabitQuickAdd: React.FC<HabitQuickAddProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const trimmedName = name.trim();
+    const trimmedName = sanitizeText(name, 120, '');
     if (!trimmedName) return;
 
     const finalCategory = isCustom
-      ? customCategory.trim() || 'Custom'
+      ? sanitizeText(customCategory, 60, 'Custom')
       : selectedPreset;
 
     setAdding(true);
@@ -57,6 +58,7 @@ export const HabitQuickAdd: React.FC<HabitQuickAddProps> = ({
     >
       <input
         type="text"
+        maxLength={120}
         value={name}
         onChange={(e) => setName(e.target.value)}
         placeholder={placeholder}
@@ -81,6 +83,7 @@ export const HabitQuickAdd: React.FC<HabitQuickAddProps> = ({
         {isCustom && (
           <input
             type="text"
+            maxLength={60}
             value={customCategory}
             onChange={(e) => setCustomCategory(e.target.value)}
             placeholder="Custom label..."

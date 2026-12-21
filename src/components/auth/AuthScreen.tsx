@@ -1,8 +1,10 @@
-import React, { useRef, useState } from 'react';
+import React, { useMemo, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   CheckCircle2,
   Cloud,
+  KeyRound,
   Lock,
   Mail,
   Sparkles,
@@ -11,13 +13,21 @@ import {
 import { getSupabaseConfig } from '../../lib/supabase';
 import { APP_VERSION } from '../../lib/version';
 import { gsap, MOTION_EASE, MOTION_TIMING, useGSAP, useReducedMotion } from '../../lib/motion';
+import {
+  MAX_PASSWORD_LENGTH,
+  MIN_PASSWORD_LENGTH,
+  validatePasswordPolicy,
+} from '../../lib/validation';
 
 interface AuthScreenProps {
   error: string | null;
   notice?: string | null;
+  passwordRecovery?: boolean;
   onClearFeedback?: () => void;
   onSignIn: (email: string, pw: string) => Promise<boolean>;
   onSignUp: (email: string, pw: string, name: string) => Promise<boolean>;
+  onRequestPasswordReset?: (email: string) => Promise<boolean>;
+  onCompletePasswordReset?: (newPw: string, confirmPw: string) => Promise<boolean>;
   onGoogle: () => Promise<boolean>;
   onLocalPreview: (name?: string) => Promise<void>;
   onBackToWebsite?: () => void;
@@ -26,21 +36,30 @@ interface AuthScreenProps {
 export const AuthScreen: React.FC<AuthScreenProps> = ({
   error,
   notice,
+  passwordRecovery = false,
   onClearFeedback,
   onSignIn,
   onSignUp,
+  onRequestPasswordReset,
+  onCompletePasswordReset,
   onGoogle,
   onLocalPreview,
   onBackToWebsite,
 }) => {
-  const [mode, setMode] = useState<'login' | 'signup'>('login');
+  const [mode, setMode] = useState<'login' | 'signup' | 'forgot'>('login');
   const [name, setName] = useState('Yash');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [busy, setBusy] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
   const heroRef = useRef<HTMLDivElement | null>(null);
   const reducedMotion = useReducedMotion();
+
+  const pwStrength = useMemo(
+    () => validatePasswordPolicy(password, { email, requireStrong: true }),
+    [password, email]
+  );
 
   useGSAP(
     () => {
@@ -66,10 +85,27 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (passwordRecovery) {
+      setBusy(true);
+      try {
+        const ok = await onCompletePasswordReset?.(password, confirmPassword);
+        if (ok) {
+          setPassword('');
+          setConfirmPassword('');
+          setMode('login');
+        }
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
+
     if (!email.trim()) return;
     setBusy(true);
     try {
-      if (mode === 'login') {
+      if (mode === 'forgot') {
+        await onRequestPasswordReset?.(email.trim());
+      } else if (mode === 'login') {
         await onSignIn(email.trim(), password);
       } else {
         await onSignUp(email.trim(), password, name.trim() || 'Challenger');
@@ -180,89 +216,104 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
 
           <div>
             <h2 className="font-display text-3xl font-bold tracking-tight text-[#18181B]">
-              {mode === 'login' ? 'Sign In' : 'Create Account'}
+              {passwordRecovery
+                ? 'Set New Password'
+                : mode === 'forgot'
+                  ? 'Reset Password'
+                  : mode === 'login'
+                    ? 'Sign In'
+                    : 'Create Account'}
             </h2>
             <p className="text-sm text-[#71717A] mt-1">
-              Keep your challenges, streaks, and focus sessions synced across your devices.
+              {passwordRecovery
+                ? 'Choose a strong new password. Existing sessions will be signed out once saved.'
+                : mode === 'forgot'
+                  ? 'Enter your email and we will send a single-use, expiring recovery link.'
+                  : 'Keep your challenges, streaks, and focus sessions synced across your devices.'}
             </p>
           </div>
 
-          {/* Guest Mode Entry Card */}
-          <div className="rounded-2xl border border-[#E7E5E4] bg-white p-4 shadow-sm space-y-3">
-            <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#3F5E47]">
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>Continue as Guest</span>
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                aria-label="Guest display name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Your name (e.g. Yash)"
-                className="flex-1 px-3 py-2 text-sm rounded-xl border border-[#D6D3D1] bg-[#FAF9F7] text-[#18181B] focus:outline-none focus:border-[#6B8F74]"
-              />
-              <button
-                type="button"
-                onClick={() => onLocalPreview(name || 'Challenger')}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#111113] text-[#FAF9F7] text-sm font-medium hover:bg-[#27272A] transition-colors cursor-pointer whitespace-nowrap"
+          {!passwordRecovery && mode !== 'forgot' && (
+            <>
+              {/* Guest Mode Entry Card */}
+              <div className="rounded-2xl border border-[#E7E5E4] bg-white p-4 shadow-sm space-y-3">
+                <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-[#3F5E47]">
+                  <Sparkles className="w-3.5 h-3.5" />
+                  <span>Continue as Guest</span>
+                </div>
+                <div className="flex gap-2">
+                  <input
+                    type="text"
+                    aria-label="Guest display name"
+                    maxLength={80}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Your name (e.g. Yash)"
+                    className="flex-1 px-3 py-2 text-sm rounded-xl border border-[#D6D3D1] bg-[#FAF9F7] text-[#18181B] focus:outline-none focus:border-[#6B8F74]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => onLocalPreview(name || 'Challenger')}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#111113] text-[#FAF9F7] text-sm font-medium hover:bg-[#27272A] transition-colors cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Enter Now</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="relative flex items-center py-0.5">
+                <div className="flex-grow border-t border-[#E7E5E4]" />
+                <span className="mx-3 text-[11px] font-mono-num uppercase tracking-widest text-[#A1A1AA]">
+                  Or Account Sign-In
+                </span>
+                <div className="flex-grow border-t border-[#E7E5E4]" />
+              </div>
+
+              {/* Mode Toggle */}
+              <div
+                role="tablist"
+                aria-label="Authentication mode"
+                className="grid grid-cols-2 p-1 rounded-xl bg-[#EFECE6] text-xs font-medium"
               >
-                <span>Enter Now</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          </div>
-
-          <div className="relative flex items-center py-0.5">
-            <div className="flex-grow border-t border-[#E7E5E4]" />
-            <span className="mx-3 text-[11px] font-mono-num uppercase tracking-widest text-[#A1A1AA]">
-              Or Account Sign-In
-            </span>
-            <div className="flex-grow border-t border-[#E7E5E4]" />
-          </div>
-
-          {/* Mode Toggle */}
-          <div
-            role="tablist"
-            aria-label="Authentication mode"
-            className="grid grid-cols-2 p-1 rounded-xl bg-[#EFECE6] text-xs font-medium"
-          >
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'login'}
-              onClick={() => {
-                setMode('login');
-                onClearFeedback?.();
-              }}
-              className={`py-2 rounded-lg transition-[background-color,color,box-shadow] cursor-pointer ${
-                mode === 'login'
-                  ? 'bg-white text-[#18181B] shadow-xs'
-                  : 'text-[#71717A] hover:text-[#18181B]'
-              }`}
-            >
-              Sign In
-            </button>
-            <button
-              type="button"
-              role="tab"
-              aria-selected={mode === 'signup'}
-              onClick={() => {
-                setMode('signup');
-                onClearFeedback?.();
-              }}
-              className={`py-2 rounded-lg transition-[background-color,color,box-shadow] cursor-pointer ${
-                mode === 'signup'
-                  ? 'bg-white text-[#18181B] shadow-xs'
-                  : 'text-[#71717A] hover:text-[#18181B]'
-              }`}
-            >
-              Create Account
-            </button>
-          </div>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'login'}
+                  onClick={() => {
+                    setMode('login');
+                    onClearFeedback?.();
+                  }}
+                  className={`py-2 rounded-lg transition-[background-color,color,box-shadow] cursor-pointer ${
+                    mode === 'login'
+                      ? 'bg-white text-[#18181B] shadow-xs'
+                      : 'text-[#71717A] hover:text-[#18181B]'
+                  }`}
+                >
+                  Sign In
+                </button>
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={mode === 'signup'}
+                  onClick={() => {
+                    setMode('signup');
+                    onClearFeedback?.();
+                  }}
+                  className={`py-2 rounded-lg transition-[background-color,color,box-shadow] cursor-pointer ${
+                    mode === 'signup'
+                      ? 'bg-white text-[#18181B] shadow-xs'
+                      : 'text-[#71717A] hover:text-[#18181B]'
+                  }`}
+                >
+                  Create Account
+                </button>
+              </div>
+            </>
+          )}
 
           <form onSubmit={handleSubmit} className="space-y-3">
-            {mode === 'signup' && (
+            {!passwordRecovery && mode === 'signup' && (
               <div className="relative">
                 <User className="w-4 h-4 text-[#A1A1AA] absolute left-3.5 top-3" aria-hidden="true" />
                 <input
@@ -270,6 +321,7 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
                   aria-label="Display Name"
                   type="text"
                   autoComplete="name"
+                  maxLength={80}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   placeholder="Display Name"
@@ -279,40 +331,130 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
               </div>
             )}
 
-            <div className="relative">
-              <Mail className="w-4 h-4 text-[#A1A1AA] absolute left-3.5 top-3" aria-hidden="true" />
-              <input
-                id="auth-email"
-                aria-label="Email address"
-                aria-invalid={Boolean(error)}
-                aria-describedby={error ? 'auth-form-error' : undefined}
-                type="email"
-                autoComplete="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="you@domain.com"
-                className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-[#D6D3D1] bg-white focus:outline-none focus:border-[#6B8F74]"
-                required
-              />
-            </div>
+            {!passwordRecovery && (
+              <div className="relative">
+                <Mail className="w-4 h-4 text-[#A1A1AA] absolute left-3.5 top-3" aria-hidden="true" />
+                <input
+                  id="auth-email"
+                  aria-label="Email address"
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? 'auth-form-error' : undefined}
+                  type="email"
+                  autoComplete="email"
+                  maxLength={254}
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  placeholder="you@domain.com"
+                  className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-[#D6D3D1] bg-white focus:outline-none focus:border-[#6B8F74]"
+                  required
+                />
+              </div>
+            )}
 
-            <div className="relative">
-              <Lock className="w-4 h-4 text-[#A1A1AA] absolute left-3.5 top-3" aria-hidden="true" />
-              <input
-                id="auth-password"
-                aria-label="Password"
-                aria-invalid={Boolean(error)}
-                aria-describedby={error ? 'auth-form-error' : undefined}
-                type="password"
-                autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="Password (min 6 chars)"
-                minLength={cloudReady ? 6 : undefined}
-                className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-[#D6D3D1] bg-white focus:outline-none focus:border-[#6B8F74]"
-                required={cloudReady}
-              />
-            </div>
+            {(passwordRecovery || mode !== 'forgot') && (
+              <div className="space-y-2">
+                <div className="relative">
+                  <Lock className="w-4 h-4 text-[#A1A1AA] absolute left-3.5 top-3" aria-hidden="true" />
+                  <input
+                    id="auth-password"
+                    aria-label={passwordRecovery ? 'New Password' : 'Password'}
+                    aria-invalid={Boolean(error)}
+                    aria-describedby={error ? 'auth-form-error' : undefined}
+                    type="password"
+                    autoComplete={
+                      passwordRecovery || mode === 'signup'
+                        ? 'new-password'
+                        : 'current-password'
+                    }
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder={
+                      passwordRecovery || mode === 'signup'
+                        ? `Password (min ${MIN_PASSWORD_LENGTH} chars, passphrase OK)`
+                        : 'Password'
+                    }
+                    minLength={
+                      passwordRecovery || (mode === 'signup' && cloudReady)
+                        ? MIN_PASSWORD_LENGTH
+                        : undefined
+                    }
+                    maxLength={MAX_PASSWORD_LENGTH}
+                    className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-[#D6D3D1] bg-white focus:outline-none focus:border-[#6B8F74]"
+                    required={passwordRecovery || cloudReady}
+                  />
+                </div>
+
+                {(passwordRecovery || (mode === 'signup' && cloudReady)) &&
+                  password.length > 0 && (
+                    <div className="space-y-1 px-0.5">
+                      <div className="flex items-center justify-between text-[11px] font-mono-num">
+                        <span className="text-[#71717A]">Password strength</span>
+                        <span
+                          className={
+                            pwStrength.score >= 3
+                              ? 'text-[#3F5E47] font-semibold'
+                              : pwStrength.score === 2
+                                ? 'text-[#8C6D3F] font-semibold'
+                                : 'text-[#B4534A] font-semibold'
+                          }
+                        >
+                          {pwStrength.label}
+                        </span>
+                      </div>
+                      <div className="h-1.5 rounded-full bg-[#E7E5E4] overflow-hidden grid grid-cols-4 gap-0.5">
+                        {[1, 2, 3, 4].map((step) => (
+                          <div
+                            key={step}
+                            className={`h-full transition-colors ${
+                              pwStrength.score >= step
+                                ? pwStrength.score >= 3
+                                  ? 'bg-[#6B8F74]'
+                                  : pwStrength.score === 2
+                                    ? 'bg-[#A4824F]'
+                                    : 'bg-[#B4534A]'
+                                : 'bg-transparent'
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  )}
+
+                {!passwordRecovery && mode === 'login' && cloudReady && (
+                  <div className="flex justify-end">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setMode('forgot');
+                        onClearFeedback?.();
+                      }}
+                      className="text-xs text-[#52525B] hover:text-[#18181B] underline underline-offset-2 cursor-pointer"
+                    >
+                      Forgot password?
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {passwordRecovery && (
+              <div className="relative">
+                <KeyRound className="w-4 h-4 text-[#A1A1AA] absolute left-3.5 top-3" aria-hidden="true" />
+                <input
+                  id="auth-password-confirm"
+                  aria-label="Confirm New Password"
+                  type="password"
+                  autoComplete="new-password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Confirm new password"
+                  minLength={MIN_PASSWORD_LENGTH}
+                  maxLength={MAX_PASSWORD_LENGTH}
+                  className="w-full pl-10 pr-3.5 py-2.5 text-sm rounded-xl border border-[#D6D3D1] bg-white focus:outline-none focus:border-[#6B8F74]"
+                  required
+                />
+              </div>
+            )}
 
             {notice && (
               <div
@@ -342,21 +484,41 @@ export const AuthScreen: React.FC<AuthScreenProps> = ({
             >
               {busy
                 ? 'Authenticating...'
-                : mode === 'login'
-                ? 'Sign In'
-                : 'Create Account'}
+                : passwordRecovery
+                  ? 'Update Password'
+                  : mode === 'forgot'
+                    ? 'Send Reset Link'
+                    : mode === 'login'
+                      ? 'Sign In'
+                      : 'Create Account'}
             </button>
+
+            {!passwordRecovery && mode === 'forgot' && (
+              <button
+                type="button"
+                onClick={() => {
+                  setMode('login');
+                  onClearFeedback?.();
+                }}
+                className="w-full py-2 px-3 rounded-xl text-xs font-medium text-[#52525B] hover:text-[#18181B] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Back to Sign In</span>
+              </button>
+            )}
           </form>
 
-          <button
-            type="button"
-            onClick={() => void handleGoogle()}
-            disabled={busy || googleBusy}
-            className="w-full py-2.5 px-4 rounded-xl bg-white border border-[#D6D3D1] text-[#18181B] text-sm font-medium hover:bg-[#F5F3EE] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
-          >
-            <Cloud className="w-4 h-4 text-[#6B8F74]" />
-            <span>{googleBusy ? 'Connecting to Google...' : 'Continue with Google'}</span>
-          </button>
+          {!passwordRecovery && mode !== 'forgot' && (
+            <button
+              type="button"
+              onClick={() => void handleGoogle()}
+              disabled={busy || googleBusy}
+              className="w-full py-2.5 px-4 rounded-xl bg-white border border-[#D6D3D1] text-[#18181B] text-sm font-medium hover:bg-[#F5F3EE] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+            >
+              <Cloud className="w-4 h-4 text-[#6B8F74]" />
+              <span>{googleBusy ? 'Connecting to Google...' : 'Continue with Google'}</span>
+            </button>
+          )}
 
           <div className="pt-2 flex items-center justify-center gap-4 text-[11px] text-[#78716C]">
             {onBackToWebsite && (

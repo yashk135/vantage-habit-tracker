@@ -4,6 +4,7 @@ import {
   type CategoryName,
   type Habit,
 } from '../../types';
+import { sanitizeText } from '../../lib/validation';
 import { Button } from '../ui/Button';
 import { Modal } from '../ui/Modal';
 
@@ -53,10 +54,10 @@ export const EditHabitModal: React.FC<EditHabitModalProps> = ({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!habit) return;
-    const trimmed = name.trim();
+    const trimmed = sanitizeText(name, 120, '');
     if (!trimmed) return;
     const category =
-      preset === 'Custom' ? customCat.trim() || 'Custom' : preset;
+      preset === 'Custom' ? sanitizeText(customCat, 60, 'Custom') : preset;
     const parsedGoal = Number.parseInt(goalStr, 10);
     const clampedGoal = Number.isFinite(parsedGoal)
       ? Math.max(1, Math.min(totalDays, parsedGoal))
@@ -94,6 +95,7 @@ export const EditHabitModal: React.FC<EditHabitModalProps> = ({
           <input
             id="edit-habit-name"
             type="text"
+            maxLength={120}
             value={name}
             onChange={(e) => setName(e.target.value)}
             placeholder="e.g. Read 25 Pages"
@@ -163,6 +165,7 @@ export const EditHabitModal: React.FC<EditHabitModalProps> = ({
             <input
               id="edit-habit-custom-cat"
               type="text"
+              maxLength={60}
               value={customCat}
               onChange={(e) => setCustomCat(e.target.value)}
               placeholder="e.g. Sprint, Career, Deep Work"

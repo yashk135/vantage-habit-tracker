@@ -30,6 +30,7 @@ import {
   computeVerdict,
   getActiveChallengeDayIndex,
 } from '../lib/analytics';
+import { sanitizeISODate, sanitizeText } from '../lib/validation';
 
 export function useChallengeData(userId: string) {
   const [loading, setLoading] = useState(true);
@@ -169,25 +170,28 @@ export function useChallengeData(userId: string) {
         })
       );
 
+      const safeTotalDays = Math.max(1, Math.min(3650, Math.round(input.total_days || 1)));
       const newChallenge: Challenge = {
         id,
         user_id: userId,
-        name: input.name.trim(),
-        total_days: input.total_days,
-        start_date: input.start_date,
-        win_threshold: input.win_threshold,
-        strict_mode: input.strict_mode,
-        rest_weekdays: input.rest_weekdays,
+        name: sanitizeText(input.name, 120, 'Challenge'),
+        total_days: safeTotalDays,
+        start_date: sanitizeISODate(input.start_date, formatDateISO(new Date())),
+        win_threshold: Math.max(10, Math.min(100, Math.round(input.win_threshold || 80))),
+        strict_mode: Boolean(input.strict_mode),
+        rest_weekdays: Array.isArray(input.rest_weekdays)
+          ? input.rest_weekdays.filter((d) => Number.isInteger(d) && d >= 0 && d <= 6)
+          : [],
         status: 'active',
         created_at: now,
         updated_at: now,
-        habits: input.habits.map((h, idx) => ({
+        habits: input.habits.slice(0, 100).map((h, idx) => ({
           id: generateId(),
           challenge_id: id,
-          name: h.name.trim(),
-          category: h.category,
-          target_goal: h.target_goal || input.total_days,
-          exempt_rest_days: h.exempt_rest_days,
+          name: sanitizeText(h.name, 120, 'Habit'),
+          category: sanitizeText(h.category, 60, 'Skill'),
+          target_goal: Math.max(1, Math.min(safeTotalDays, Math.round(h.target_goal || safeTotalDays))),
+          exempt_rest_days: Boolean(h.exempt_rest_days),
           sort_order: idx,
         })),
       };
@@ -266,6 +270,10 @@ export function useChallengeData(userId: string) {
       );
       const next: Habit = {
         ...habit,
+        name: sanitizeText(habit.name, 120, 'Habit'),
+        category: sanitizeText(habit.category, 60, 'Skill'),
+        target_goal: Math.max(1, Math.min(target.total_days, Math.round(habit.target_goal || target.total_days))),
+        exempt_rest_days: Boolean(habit.exempt_rest_days),
         id: generateId(),
         challenge_id: target.id,
         sort_order: maxOrder + 1,
@@ -299,9 +307,9 @@ export function useChallengeData(userId: string) {
         challengesRef.current.find((c) => c.id === activeIdRef.current) ??
         activeChallenge;
       if (!target) return;
-      const trimmedName = patch.name.trim();
+      const trimmedName = sanitizeText(patch.name, 120, '');
       if (!trimmedName) return;
-      const trimmedCat = patch.category.trim() || 'Skill';
+      const trimmedCat = sanitizeText(patch.category, 60, 'Skill');
       const goalNum = Number.isFinite(patch.target_goal)
         ? Math.round(patch.target_goal)
         : target.total_days;

@@ -508,9 +508,10 @@ export function App() {
     window.scrollTo({ top: 0 });
   }, []);
 
-  // Web Landing Website (only shown in standard web browsers on / or /download)
+  // Web Landing Website (only shown in standard web browsers on / or /download, never during recovery)
   const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
   const showLandingSite =
+    !auth.passwordRecovery &&
     platform === 'web' &&
     entryView === 'landing' &&
     (isExplicitLandingPath(pathname) || (!auth.loading && !auth.authenticated));
@@ -532,13 +533,14 @@ export function App() {
     );
   }
 
-  // Auth Gate
-  if (!auth.authenticated) {
+  // Auth Gate (includes mandatory Password Recovery reset form when linked from email)
+  if (!auth.authenticated || auth.passwordRecovery) {
     return (
       <Suspense fallback={<ScreenLoading dark />}>
         <AuthScreen
           error={auth.error}
           notice={auth.notice}
+          passwordRecovery={auth.passwordRecovery}
           onClearFeedback={auth.clearFeedback}
           onSignIn={async (email, pw) => {
             hasAutoRoutedRef.current = false;
@@ -548,6 +550,8 @@ export function App() {
             hasAutoRoutedRef.current = false;
             return auth.signUpWithEmail(email, pw, name);
           }}
+          onRequestPasswordReset={auth.requestPasswordReset}
+          onCompletePasswordReset={auth.completePasswordReset}
           onGoogle={async () => {
             hasAutoRoutedRef.current = false;
             return auth.signInWithGoogle();

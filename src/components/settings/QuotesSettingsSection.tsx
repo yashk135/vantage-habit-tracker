@@ -8,6 +8,7 @@ import type {
 } from '../../types';
 import { BUILTIN_QUOTES, CATEGORY_LABELS, getNextQuote } from '../../lib/quotes';
 import { generateId } from '../../lib/storage';
+import { sanitizeText } from '../../lib/validation';
 import { Button } from '../ui/Button';
 
 interface QuotesSettingsSectionProps {
@@ -46,12 +47,14 @@ export const QuotesSettingsSection: React.FC<QuotesSettingsSectionProps> = ({
 
   const handleAddCustomQuote = (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newQuoteText.trim()) return;
+    const cleanedText = sanitizeText(newQuoteText, 320, '');
+    if (!cleanedText) return;
+    if (settings.custom_quotes.length >= 200) return;
     const quote: Quote = {
       id: `custom-${generateId()}`,
-      text: newQuoteText.trim(),
+      text: cleanedText,
       category: newQuoteCat,
-      author: authorName,
+      author: sanitizeText(authorName, 80, 'Challenger'),
       isCustom: true,
     };
     onUpdateSettings({
@@ -120,6 +123,7 @@ export const QuotesSettingsSection: React.FC<QuotesSettingsSectionProps> = ({
           <div className="flex flex-wrap gap-2">
             <input
               type="text"
+              maxLength={320}
               aria-label="Custom quote text"
               value={newQuoteText}
               onChange={(e) => setNewQuoteText(e.target.value)}

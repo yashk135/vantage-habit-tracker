@@ -128,7 +128,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onOpenApp }) => {
     visitorPlatform === 'windows'
       ? `Recommended for this Windows PC: v${APP_VERSION} 64-bit installer (128 MB)`
       : visitorPlatform === 'android'
-        ? `Recommended for this Android device: direct APK v${APP_VERSION} (1.33 MB)`
+        ? `Recommended for this Android device: direct APK v${APP_VERSION} (1.84 MB)`
         : `Ready for Windows 10/11, Android 8+, and every modern browser (v${APP_VERSION})`;
 
   return (

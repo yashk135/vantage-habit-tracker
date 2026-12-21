@@ -11,6 +11,7 @@ import {
   hasPendingCloudWrites,
   markLocalCloudWrite,
 } from '../lib/syncCoordinator';
+import { recordSecurityEvent } from '../lib/securityLog';
 
 export interface CloudSyncStatus {
   syncing: boolean;
@@ -122,6 +123,13 @@ export function useCloudSync({
         const msg =
           err instanceof Error ? err.message : 'Unable to sync with Supabase';
         setSyncError(msg);
+        if (!msg.startsWith('Offline')) {
+          recordSecurityEvent({
+            eventType: 'sync.error',
+            userId,
+            message: msg,
+          });
+        }
       } finally {
         inFlightRef.current = false;
         setSyncing(false);

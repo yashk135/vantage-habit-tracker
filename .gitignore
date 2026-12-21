@@ -4,6 +4,8 @@ dist/
 dist-ssr/
 release-desktop/
 .hallmark/
+.vscode/
+tsconfig.tsbuildinfo
 *.local
 
 # Android & signing secrets (keep release keystore out of git!)

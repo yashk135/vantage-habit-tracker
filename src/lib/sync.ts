@@ -30,6 +30,9 @@ import {
   markLocalCloudWrite,
   waitForPendingCloudWrites,
 } from './syncCoordinator';
+import { recordRateLimitAttempt } from './rateLimit';
+import { recordSecurityEvent } from './securityLog';
+import { sanitizeAppSettings } from './validation';
 
 export const LOCAL_SETTINGS_UPDATED_AT_KEY = 'vantage_settings_updated_at_v1';
 export const LOCAL_LAST_SYNCED_AT_KEY = 'vantage_last_synced_at_v1';
@@ -390,37 +393,21 @@ function applyCloudSettingsPayload(
   local: AppSettings,
   payload: SyncableSettingsPayload
 ): AppSettings {
-  return {
-    ...local,
-    theme: payload.theme ?? local.theme,
-    accent: payload.accent ?? local.accent,
-    quote_filter: payload.quote_filter ?? local.quote_filter,
-    custom_quotes: Array.isArray(payload.custom_quotes)
-      ? payload.custom_quotes
-      : local.custom_quotes,
-    soundscape: payload.soundscape ?? local.soundscape,
-    show_quote_on_launch:
-      typeof payload.show_quote_on_launch === 'boolean'
-        ? payload.show_quote_on_launch
-        : local.show_quote_on_launch,
-    shortcuts: payload.shortcuts
-      ? { ...local.shortcuts, ...payload.shortcuts }
-      : local.shortcuts,
-    widget: {
-      ...local.widget,
-      visible:
-        typeof payload.widget_visible === 'boolean'
-          ? payload.widget_visible
-          : local.widget.visible,
-      opacity:
-        typeof payload.widget_opacity === 'number'
-          ? payload.widget_opacity
-          : local.widget.opacity,
+  return sanitizeAppSettings(
+    {
+      ...payload,
+      widget: {
+        ...local.widget,
+        ...(typeof payload.widget_visible === 'boolean'
+          ? { visible: payload.widget_visible }
+          : {}),
+        ...(typeof payload.widget_opacity === 'number'
+          ? { opacity: payload.widget_opacity }
+          : {}),
+      },
     },
-    reminders: payload.reminders
-      ? { ...local.reminders, ...payload.reminders }
-      : local.reminders,
-  };
+    local
+  );
 }
 
 // ─── Full Two-Way Cloud Synchronization ───────────────────────────────────────
@@ -432,6 +419,16 @@ export async function pushSettingsToCloud(
   if (!userId || userId === 'local-challenger') return;
   const supabase = getSupabaseClient();
   if (!supabase) return;
+
+  const rate = recordRateLimitAttempt('cloud_sync_write', { subject: userId });
+  if (!rate.allowed) {
+    recordSecurityEvent({
+      eventType: 'abuse.sync_burst',
+      userId,
+      message: 'Unusual burst of cloud settings writes detected.',
+    });
+    return;
+  }
 
   markLocalCloudWrite();
   const updatedAt = new Date().toISOString();
@@ -456,12 +453,14 @@ export async function pushSettingsToCloud(
 
 async function flushTombstones(
   supabase: SupabaseClient,
+  userId: string,
   tombstones: SyncTombstones
 ): Promise<void> {
   if (tombstones.challenges.length > 0) {
     const { error } = await supabase
       .from('challenges')
       .delete()
+      .eq('user_id', userId)
       .in('id', tombstones.challenges);
     if (!error) {
       clearSyncTombstones({ challenges: tombstones.challenges });
@@ -471,6 +470,7 @@ async function flushTombstones(
     const { error } = await supabase
       .from('habits')
       .delete()
+      .eq('user_id', userId)
       .in('id', tombstones.habits);
     if (!error) {
       clearSyncTombstones({ habits: tombstones.habits });
@@ -480,6 +480,7 @@ async function flushTombstones(
     const { error } = await supabase
       .from('daily_tasks')
       .delete()
+      .eq('user_id', userId)
       .in('id', tombstones.daily_tasks);
     if (!error) {
       clearSyncTombstones({ daily_tasks: tombstones.daily_tasks });
@@ -506,7 +507,7 @@ export async function syncWorkspaceWithCloud(
 
   // 1. Push pending offline deletions first so deleted items don't resurrect
   const tombstones = getSyncTombstones();
-  await flushTombstones(supabase, tombstones);
+  await flushTombstones(supabase, userId, tombstones);
   const remainingTombstones = getSyncTombstones();
 
   // 2. Load local snapshot

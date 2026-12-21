@@ -13,6 +13,15 @@ import {
   enqueueCloudWrite,
   markLocalCloudWrite,
 } from './syncCoordinator';
+import { recordSecurityEvent } from './securityLog';
+import {
+  isSafeRecordObject,
+  sanitizeAppSettings,
+  sanitizeEntityId,
+  sanitizeISODate,
+  sanitizeText,
+  stripDangerousObjectKeys,
+} from './validation';
 
 let lastMonotonicMs = 0;
 
@@ -272,24 +281,21 @@ export function loadSettings(): AppSettings {
   try {
     const raw = localStorage.getItem(LOCAL_SETTINGS_KEY);
     if (!raw) return DEFAULT_SETTINGS;
-    const parsed = JSON.parse(raw) as Partial<AppSettings>;
-    const mergedWidget = { ...DEFAULT_SETTINGS.widget, ...(parsed.widget ?? {}) };
+    const parsed = JSON.parse(raw);
+    const sanitized = sanitizeAppSettings(parsed, DEFAULT_SETTINGS);
+    const migratedWidget = { ...sanitized.widget };
     // Auto-migrate legacy top-left (24,24) default coordinate that covered the sidebar
-    if (mergedWidget.x === 24 && mergedWidget.y === 24) {
-      mergedWidget.x = -1;
-      mergedWidget.y = -1;
+    if (migratedWidget.x === 24 && migratedWidget.y === 24) {
+      migratedWidget.x = -1;
+      migratedWidget.y = -1;
     }
-    if (mergedWidget.height === 152 && mergedWidget.width === 264 && mergedWidget.x === -1) {
-      mergedWidget.width = 276;
-      mergedWidget.height = 124;
+    if (migratedWidget.height === 152 && migratedWidget.width === 264 && migratedWidget.x === -1) {
+      migratedWidget.width = 276;
+      migratedWidget.height = 124;
     }
     return {
-      ...DEFAULT_SETTINGS,
-      ...parsed,
-      widget: mergedWidget,
-      shortcuts: { ...DEFAULT_SETTINGS.shortcuts, ...(parsed.shortcuts ?? {}) },
-      custom_quotes: Array.isArray(parsed.custom_quotes) ? parsed.custom_quotes : [],
-      reminders: { ...DEFAULT_SETTINGS.reminders, ...(parsed.reminders ?? {}) },
+      ...sanitized,
+      widget: migratedWidget,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -439,7 +445,7 @@ export async function deleteChallengeById(
       });
     }
   }
-  if (!userId || userId !== 'local-challenger') {
+  if (userId && userId !== 'local-challenger') {
     const supabase = getSupabaseClient();
     if (supabase) {
       await enqueueCloudWrite(`challenge:${challengeId}`, async () => {
@@ -447,6 +453,7 @@ export async function deleteChallengeById(
           const { error } = await supabase
             .from('challenges')
             .delete()
+            .eq('user_id', userId)
             .eq('id', challengeId);
           if (error) {
             recordDeletionTombstone('challenges', challengeId);
@@ -455,7 +462,7 @@ export async function deleteChallengeById(
           recordDeletionTombstone('challenges', challengeId);
         }
       });
-    } else if (userId) {
+    } else {
       recordDeletionTombstone('challenges', challengeId);
     }
   }
@@ -480,7 +487,7 @@ export async function deleteHabitCloudAndLogs(
       await idbPut(STORES.SESSIONS, { ...s, habit_id: undefined });
     }
   }
-  if (userId !== 'local-challenger') {
+  if (userId && userId !== 'local-challenger') {
     const supabase = getSupabaseClient();
     if (supabase) {
       await enqueueCloudWrite(`habit:${habitId}`, async () => {
@@ -488,6 +495,7 @@ export async function deleteHabitCloudAndLogs(
           const { error } = await supabase
             .from('habits')
             .delete()
+            .eq('user_id', userId)
             .eq('id', habitId);
           if (error) {
             recordDeletionTombstone('habits', habitId);
@@ -644,7 +652,7 @@ export async function deleteDailyTaskById(
   bumpLocalMutationEpoch();
   markLocalCloudWrite();
   await idbDelete(STORES.DAILY_TASKS, taskId);
-  if (!userId || userId !== 'local-challenger') {
+  if (userId && userId !== 'local-challenger') {
     const supabase = getSupabaseClient();
     if (supabase) {
       await enqueueCloudWrite(`task:${taskId}`, async () => {
@@ -652,6 +660,7 @@ export async function deleteDailyTaskById(
           const { error } = await supabase
             .from('daily_tasks')
             .delete()
+            .eq('user_id', userId)
             .eq('id', taskId);
           if (error) {
             recordDeletionTombstone('daily_tasks', taskId);
@@ -660,7 +669,7 @@ export async function deleteDailyTaskById(
           recordDeletionTombstone('daily_tasks', taskId);
         }
       });
-    } else if (userId) {
+    } else {
       recordDeletionTombstone('daily_tasks', taskId);
     }
   }
@@ -911,39 +920,60 @@ export function parseBackupJSON(
   targetUserId: string
 ): ParsedBackupSnapshot {
   if (rawJson.length > MAX_BACKUP_BYTES) {
+    recordSecurityEvent({
+      eventType: 'validation.rejected',
+      userId: targetUserId,
+      message: 'Rejected backup import exceeding 10 MB safety limit.',
+    });
     throw new Error('Backup file is too large (max 10 MB).');
   }
 
-  let parsed: unknown;
+  let parsedRaw: unknown;
   try {
-    parsed = JSON.parse(rawJson);
+    parsedRaw = JSON.parse(rawJson);
   } catch {
+    recordSecurityEvent({
+      eventType: 'validation.rejected',
+      userId: targetUserId,
+      message: 'Rejected malformed JSON during backup import.',
+    });
     throw new Error('Invalid JSON file. Choose a VANTAGE backup .json file.');
   }
 
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('Backup file is empty or malformed.');
+  if (!isSafeRecordObject(parsedRaw)) {
+    recordSecurityEvent({
+      eventType: 'validation.rejected',
+      userId: targetUserId,
+      message: 'Rejected unsafe or non-object backup JSON root.',
+    });
+    throw new Error('Backup file is empty, malformed, or contains unsafe object keys.');
   }
 
-  const obj = parsed as Record<string, unknown>;
+  const obj = stripDangerousObjectKeys(parsedRaw) as Record<string, unknown>;
   const hasKnownArrays =
     Array.isArray(obj.challenges) ||
     Array.isArray(obj.daily_tasks) ||
     Array.isArray(obj.focus_sessions);
 
   if (obj.app !== 'VANTAGE' && !hasKnownArrays) {
+    recordSecurityEvent({
+      eventType: 'validation.rejected',
+      userId: targetUserId,
+      message: 'Rejected unrecognized JSON backup schema.',
+    });
     throw new Error('This file does not look like a VANTAGE JSON backup.');
   }
 
   const now = new Date().toISOString();
+  const todayStr = formatDateISO(new Date());
 
   const challenges: Challenge[] = (
     Array.isArray(obj.challenges) ? obj.challenges : []
   )
     .slice(0, MAX_IMPORT_CHALLENGES)
-    .filter((c): c is Record<string, unknown> => Boolean(c && typeof c === 'object'))
+    .filter((c): c is Record<string, unknown> => isSafeRecordObject(c))
     .map((c) => {
-      const chId = String(c.id || generateId()).slice(0, 128);
+      const chId = sanitizeEntityId(c.id, generateId);
       const rawTotalDays = Number(c.total_days || 60);
       const clampedTotalDays = Number.isFinite(rawTotalDays)
         ? Math.min(3650, Math.max(1, Math.round(rawTotalDays)))
@@ -955,47 +985,55 @@ export function parseBackupJSON(
       const rawHabits = Array.isArray(c.habits) ? c.habits : [];
       const habits: Habit[] = rawHabits
         .slice(0, MAX_IMPORT_HABITS_PER_CHALLENGE)
-        .filter((h): h is Record<string, unknown> => Boolean(h && typeof h === 'object'))
-        .map((h, idx) => ({
-          id: String(h.id || generateId()).slice(0, 128),
-          challenge_id: chId,
-          name: String(h.name || 'Habit').slice(0, 120),
-          category: String(h.category || 'Skill').slice(0, 60),
-          target_goal: Math.max(
-            1,
-            Math.min(
-              clampedTotalDays,
-              Number(h.target_goal || clampedTotalDays) || clampedTotalDays
-            )
-          ),
-          exempt_rest_days: Boolean(h.exempt_rest_days),
-          sort_order: Number(h.sort_order ?? idx),
-        }));
+        .filter((h): h is Record<string, unknown> => isSafeRecordObject(h))
+        .map((h, idx) => {
+          const parsedGoal = Number(h.target_goal || clampedTotalDays);
+          const safeGoal = Number.isFinite(parsedGoal)
+            ? Math.max(1, Math.min(clampedTotalDays, Math.round(parsedGoal)))
+            : clampedTotalDays;
+          const parsedOrder = Number(h.sort_order ?? idx);
+          return {
+            id: sanitizeEntityId(h.id, generateId),
+            challenge_id: chId,
+            name: sanitizeText(h.name, 120, 'Habit'),
+            category: sanitizeText(h.category, 60, 'Skill'),
+            target_goal: safeGoal,
+            exempt_rest_days: Boolean(h.exempt_rest_days),
+            sort_order: Number.isFinite(parsedOrder) ? Math.max(0, Math.round(parsedOrder)) : idx,
+          };
+        });
 
       return {
         id: chId,
         user_id: targetUserId,
-        name: String(c.name || 'Restored Challenge').slice(0, 120),
+        name: sanitizeText(c.name, 120, 'Restored Challenge'),
         total_days: clampedTotalDays,
-        start_date: String(c.start_date || formatDateISO(new Date())).slice(0, 32),
+        start_date: sanitizeISODate(c.start_date, todayStr),
         win_threshold: clampedThreshold,
         strict_mode: Boolean(c.strict_mode),
         rest_weekdays: Array.isArray(c.rest_weekdays)
-          ? c.rest_weekdays
-              .map((n) => Number(n))
-              .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6)
-              .slice(0, 7)
+          ? Array.from(
+              new Set(
+                c.rest_weekdays
+                  .map((n) => Number(n))
+                  .filter((n) => Number.isInteger(n) && n >= 0 && n <= 6)
+              )
+            ).slice(0, 7)
           : [],
         status:
           c.status === 'completed' || c.status === 'archived'
             ? c.status
             : 'active',
-        created_at: String(c.created_at || now),
+        created_at: sanitizeText(c.created_at, 40, now),
         updated_at: now,
         habits,
       };
     });
 
+  const challengeDayBounds = new Map<string, number>();
+  for (const ch of challenges) {
+    challengeDayBounds.set(ch.id, ch.total_days);
+  }
   const validChallengeIds = new Set(challenges.map((c) => c.id));
   const validHabitIds = new Set(
     challenges.flatMap((c) => c.habits.map((h) => h.id))
@@ -1005,16 +1043,21 @@ export function parseBackupJSON(
     Array.isArray(obj.daily_logs) ? obj.daily_logs : []
   )
     .slice(0, MAX_IMPORT_LOGS)
-    .filter((l): l is Record<string, unknown> => Boolean(l && typeof l === 'object'))
+    .filter((l): l is Record<string, unknown> => isSafeRecordObject(l))
     .map((l) => {
-      const habitId = String(l.habit_id || '');
-      const dayIndex = Number(l.day_index || 1);
+      const challengeId = String(l.challenge_id || '').trim();
+      const habitId = String(l.habit_id || '').trim();
+      const maxDays = challengeDayBounds.get(challengeId) ?? 3650;
+      const rawDay = Number(l.day_index || 1);
+      const dayIndex = Number.isFinite(rawDay)
+        ? Math.min(maxDays, Math.max(1, Math.round(rawDay)))
+        : 1;
       return {
         id: `${habitId}_${dayIndex}`,
-        challenge_id: String(l.challenge_id || ''),
+        challenge_id: challengeId,
         habit_id: habitId,
         day_index: dayIndex,
-        date: String(l.date || formatDateISO(new Date())),
+        date: sanitizeISODate(l.date, todayStr),
         completed: Boolean(l.completed),
         updated_at: now,
       };
@@ -1028,69 +1071,62 @@ export function parseBackupJSON(
     Array.isArray(obj.daily_tasks) ? obj.daily_tasks : []
   )
     .slice(0, MAX_IMPORT_TASKS)
-    .filter((t): t is Record<string, unknown> => Boolean(t && typeof t === 'object'))
+    .filter((t): t is Record<string, unknown> => isSafeRecordObject(t))
     .map((t) => ({
-      id: String(t.id || generateId()).slice(0, 128),
+      id: sanitizeEntityId(t.id, generateId),
       user_id: targetUserId,
-      date: String(t.date || formatDateISO(new Date())).slice(0, 32),
-      title: String(t.title || 'Task').slice(0, 200),
+      date: sanitizeISODate(t.date, todayStr),
+      title: sanitizeText(t.title, 200, 'Task'),
       completed: Boolean(t.completed),
-      tag: String(t.tag || 'Focus').slice(0, 60),
-      created_at: String(t.created_at || now),
+      tag: sanitizeText(t.tag, 60, 'Focus'),
+      created_at: sanitizeText(t.created_at, 40, now),
       updated_at: now,
     }));
+
+  const clampSec = (val: unknown, fallback: number): number => {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.min(86400, Math.max(0, Math.round(n)));
+  };
 
   const sessions: FocusSession[] = (
     Array.isArray(obj.focus_sessions) ? obj.focus_sessions : []
   )
     .slice(0, MAX_IMPORT_SESSIONS)
-    .filter((s): s is Record<string, unknown> => Boolean(s && typeof s === 'object'))
+    .filter((s): s is Record<string, unknown> => isSafeRecordObject(s))
     .map((s) => {
-      const chId = s.challenge_id ? String(s.challenge_id) : undefined;
-      const hbId = s.habit_id ? String(s.habit_id) : undefined;
+      const chId = typeof s.challenge_id === 'string' ? s.challenge_id.trim() : undefined;
+      const hbId = typeof s.habit_id === 'string' ? s.habit_id.trim() : undefined;
       return {
-        id: String(s.id || generateId()),
+        id: sanitizeEntityId(s.id, generateId),
         user_id: targetUserId,
         challenge_id: chId && validChallengeIds.has(chId) ? chId : undefined,
         habit_id: hbId && validHabitIds.has(hbId) ? hbId : undefined,
-        habit_name: s.habit_name ? String(s.habit_name) : undefined,
+        habit_name:
+          typeof s.habit_name === 'string'
+            ? sanitizeText(s.habit_name, 120, '') || undefined
+            : undefined,
         mode:
           s.mode === 'no_mercy' ||
           s.mode === 'overtime' ||
           s.mode === 'focus'
             ? s.mode
             : 'ghost',
-        target_seconds: Number(s.target_seconds ?? 1500),
-        actual_seconds: Number(s.actual_seconds ?? 0),
-        overtime_seconds: Number(s.overtime_seconds ?? 0),
+        target_seconds: clampSec(s.target_seconds, 1500),
+        actual_seconds: clampSec(s.actual_seconds, 0),
+        overtime_seconds: clampSec(s.overtime_seconds, 0),
         status:
           s.status === 'surrendered' || s.status === 'abandoned'
             ? 'surrendered'
             : 'conquered',
-        date: String(s.date || formatDateISO(new Date())),
-        created_at: String(s.created_at || now),
+        date: sanitizeISODate(s.date, todayStr),
+        created_at: sanitizeText(s.created_at, 40, now),
       };
     });
 
   let settings: AppSettings | undefined;
-  if (obj.settings && typeof obj.settings === 'object') {
-    const rawSettings = obj.settings as Partial<AppSettings>;
-    settings = {
-      ...DEFAULT_SETTINGS,
-      ...rawSettings,
-      widget: { ...DEFAULT_SETTINGS.widget, ...(rawSettings.widget ?? {}) },
-      shortcuts: {
-        ...DEFAULT_SETTINGS.shortcuts,
-        ...(rawSettings.shortcuts ?? {}),
-      },
-      custom_quotes: Array.isArray(rawSettings.custom_quotes)
-        ? rawSettings.custom_quotes
-        : [],
-      reminders: {
-        ...DEFAULT_SETTINGS.reminders,
-        ...(rawSettings.reminders ?? {}),
-      },
-    };
+  if (obj.settings && isSafeRecordObject(obj.settings)) {
+    settings = sanitizeAppSettings(obj.settings, DEFAULT_SETTINGS);
   }
 
   return { challenges, logs, dailyTasks, sessions, settings };
