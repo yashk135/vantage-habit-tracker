@@ -1,7 +1,14 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Check, CheckCircle2 } from 'lucide-react';
-import { gsap, MOTION_EASE, useGSAP, useReducedMotion } from '../../lib/motion';
+import {
+  applyDockWave,
+  clearDockWave,
+  gsap,
+  MOTION_EASE,
+  useGSAP,
+  useReducedMotion,
+} from '../../lib/motion';
 
 gsap.registerPlugin(ScrollTrigger);
 import {
@@ -149,18 +156,6 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onOpenApp }) => {
           yoyo: true,
           ease: 'sine.inOut',
         });
-      });
-
-      gsap.to('[data-mini-cell]', {
-        y: -2.5,
-        scaleY: 1.18,
-        duration: 0.85,
-        stagger: {
-          each: 0.08,
-          repeat: -1,
-          yoyo: true,
-        },
-        ease: 'sine.inOut',
       });
 
       if (orbDotRef.current) {
@@ -533,13 +528,19 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onOpenApp }) => {
             </div>
           </div>
 
-          <div className="vchecks">
+          <div
+            className="vchecks"
+            onPointerLeave={(e) => clearDockWave(e.currentTarget, '.vcheck-btn')}
+          >
             {habits.map((h) => (
               <button
                 key={h.id}
                 type="button"
                 aria-pressed={h.done}
                 onClick={() => toggleHabit(h.id)}
+                onPointerEnter={(e) =>
+                  applyDockWave(e.currentTarget.parentElement, e.currentTarget, '.vcheck-btn')
+                }
                 className={`vcheck-btn ${h.done ? 'vcheck-btn--done' : ''}`}
               >
                 <span className="vcheck-box" aria-hidden="true">
@@ -562,7 +563,12 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onOpenApp }) => {
                       ? 'vmini-heat__cell--won'
                       : 'vmini-heat__cell--miss'
                   }`}
-                  style={{ opacity: 0.45 + lvl * 0.55 }}
+                  style={
+                    {
+                      opacity: 0.45 + lvl * 0.55,
+                      '--cell-delay': `${(idx * 0.08).toFixed(2)}s`,
+                    } as React.CSSProperties
+                  }
                 />
               ))}
               <span
@@ -570,6 +576,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onOpenApp }) => {
                 className={`vmini-heat__cell vmini-heat__cell--today ${
                   isWonDay ? 'vmini-heat__cell--won' : 'vmini-heat__cell--amber'
                 }`}
+                style={{ '--cell-delay': '1.12s' } as React.CSSProperties}
               />
             </div>
             <span className="vmini-heat__tag vsite__num">

@@ -1,7 +1,14 @@
 import React, { useRef, useState } from 'react';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Pause, Play, VolumeX } from 'lucide-react';
-import { gsap, useGSAP, useReducedMotion } from '../../lib/motion';
+import {
+  applyDockWave,
+  clearDockWave,
+  gsap,
+  useGSAP,
+  useReducedMotion,
+} from '../../lib/motion';
+import { SplitRevealText } from './SplitRevealText';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -89,9 +96,9 @@ export const FilmTheaterSection: React.FC = () => {
           ease: 'power2.out',
           scrollTrigger: {
             trigger: sectionRef.current,
-            start: 'top 82%',
-            end: 'top 28%',
-            scrub: 0.7,
+            start: 'top 84%',
+            end: 'top 34%',
+            scrub: 0.12,
           },
         }
       );
@@ -200,7 +207,12 @@ export const FilmTheaterSection: React.FC = () => {
 
         <div className="vfilm__head">
           <div style={{ maxWidth: '58ch' }}>
-            <h2 className="vsection-title">{film.heading}</h2>
+            <SplitRevealText
+              key={film.id}
+              as="h2"
+              text={film.heading}
+              className="vsection-title"
+            />
             <p className="vsection-lead" style={{ marginTop: 'var(--space-sm)' }}>
               {film.description}
             </p>
@@ -276,12 +288,19 @@ export const FilmTheaterSection: React.FC = () => {
         </div>
 
         {film.chapters && (
-          <div className="vfilm__chapters" aria-label="Walkthrough chapters">
+          <div
+            className="vfilm__chapters"
+            aria-label="Walkthrough chapters"
+            onPointerLeave={(e) => clearDockWave(e.currentTarget, '.vfilm__chapter')}
+          >
             {film.chapters.map((ch, idx) => (
               <button
                 key={ch.id}
                 type="button"
                 onClick={() => void jumpToChapter(ch.seconds)}
+                onPointerEnter={(e) =>
+                  applyDockWave(e.currentTarget.parentElement, e.currentTarget, '.vfilm__chapter')
+                }
                 className={`vfilm__chapter ${
                   idx === activeChapterIdx ? 'is-active' : ''
                 }`}

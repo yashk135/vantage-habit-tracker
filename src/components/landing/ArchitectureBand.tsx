@@ -1,6 +1,14 @@
 import React, { useRef } from 'react';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { gsap, useGSAP, useReducedMotion } from '../../lib/motion';
+import {
+  applyDockWave,
+  clearDockWave,
+  gsap,
+  useGSAP,
+  useReducedMotion,
+} from '../../lib/motion';
+import { SplitRevealText } from './SplitRevealText';
+import { WaveSeam } from './WaveSeam';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -179,20 +187,33 @@ export const ArchitectureBand: React.FC = () => {
 
   return (
     <section ref={bandRef} id="system" className="valabaster">
+      <WaveSeam variant="to-alabaster" />
       <div className="valabaster__beam" aria-hidden="true" />
       <div className="vsite__container">
         <div className="vshowcase__head">
-          <h2 className="vsection-title">
-            Built to replace brittle streaks
-          </h2>
+          <SplitRevealText
+            as="h2"
+            text="Built to replace brittle streaks"
+            className="vsection-title"
+          />
           <p className="vsection-lead">
             One off night never erases forty clean mornings.
           </p>
         </div>
 
-        <div className="vmetrics" aria-label="System benchmarks">
+        <div
+          className="vmetrics"
+          aria-label="System benchmarks"
+          onPointerLeave={(e) => clearDockWave(e.currentTarget, '.vmetric-card')}
+        >
           {ARCHITECTURE_METRICS.map((m) => (
-            <div key={m.id} className="vmetric-card">
+            <div
+              key={m.id}
+              onPointerEnter={(e) =>
+                applyDockWave(e.currentTarget.parentElement, e.currentTarget, '.vmetric-card')
+              }
+              className="vmetric-card"
+            >
               <span
                 data-arch-num
                 className="vmetric-card__num vsite__num"

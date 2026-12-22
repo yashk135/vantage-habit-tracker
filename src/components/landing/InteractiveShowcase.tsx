@@ -1,6 +1,13 @@
 import React, { useRef, useState } from 'react';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
-import { gsap, useGSAP, useReducedMotion } from '../../lib/motion';
+import {
+  applyDockWave,
+  clearDockWave,
+  gsap,
+  useGSAP,
+  useReducedMotion,
+} from '../../lib/motion';
+import { SplitRevealText } from './SplitRevealText';
 import desktopDashboard from '../../assets/screens/desktop-dashboard.webp';
 import desktopMatrix from '../../assets/screens/desktop-matrix.webp';
 import desktopHeatmap from '../../assets/screens/desktop-heatmap.webp';
@@ -83,50 +90,89 @@ export const InteractiveShowcase: React.FC = () => {
   useGSAP(
     () => {
       if (reducedMotion || !sectionRef.current) return;
-      const cards = gsap.utils.toArray<HTMLElement>('[data-capture-card]', sectionRef.current);
-      cards.forEach((card, idx) => {
+      const anchors = gsap.utils.toArray<HTMLElement>('[data-capture-anchor]', sectionRef.current);
+      const slots = gsap.utils.toArray<HTMLElement>('[data-capture-slot]', sectionRef.current);
+      const depths = gsap.utils.toArray<HTMLElement>('[data-capture-depth]', sectionRef.current);
+
+      anchors.forEach((anchor, idx) => {
         ScrollTrigger.create({
-          trigger: card,
-          start: 'top 55%',
-          end: 'bottom 45%',
+          trigger: anchor,
+          start: 'top 56%',
           onEnter: () => setActiveIndex(idx),
-          onEnterBack: () => setActiveIndex(idx),
+          onLeaveBack: () => setActiveIndex(Math.max(0, idx - 1)),
         });
+      });
 
-        gsap.fromTo(
-          card,
-          { y: 42, scale: 0.94, rotateX: 7, opacity: 0.72 },
-          {
-            y: 0,
-            scale: 1,
-            rotateX: 0,
-            opacity: 1,
-            ease: 'power2.out',
-            scrollTrigger: {
-              trigger: card,
-              start: 'top 88%',
-              end: 'top 38%',
-              scrub: 0.65,
-            },
-          }
-        );
+      const isDesktop = window.innerWidth >= 1024;
 
-        const media = card.querySelector('.vscreen-figure__desktop, .vscreen-figure__mobile');
-        if (media) {
+      depths.forEach((depth, idx) => {
+        const slot = slots[idx];
+        const card = depth.querySelector('[data-capture-card]');
+
+        if (isDesktop && slot) {
           gsap.fromTo(
-            media,
-            { yPercent: -5 },
+            depth,
+            { y: 28, scale: 0.96 },
             {
-              yPercent: 5,
-              ease: 'none',
+              y: 0,
+              scale: 1,
+              ease: 'power2.out',
               scrollTrigger: {
-                trigger: card,
-                start: 'top bottom',
-                end: 'bottom top',
-                scrub: 0.5,
+                trigger: anchors[idx] || slot,
+                start: 'top 92%',
+                end: 'top 46%',
+                scrub: true,
               },
             }
           );
+
+          // Recede current sticky deck card cleanly as next solid card glides over it
+          const nextAnchor = anchors[idx + 1];
+          if (nextAnchor) {
+            gsap.to(depth, {
+              scale: 0.93,
+              rotateX: 4,
+              ease: 'none',
+              scrollTrigger: {
+                trigger: nextAnchor,
+                start: 'top 82%',
+                end: 'top 24%',
+                scrub: true,
+              },
+            });
+          }
+
+          const media = card?.querySelector('.vscreen-figure__desktop, .vscreen-figure__mobile');
+          if (media) {
+            gsap.fromTo(
+              media,
+              { yPercent: -4 },
+              {
+                yPercent: 4,
+                ease: 'none',
+                scrollTrigger: {
+                  trigger: anchors[idx] || card,
+                  start: 'top bottom',
+                  end: 'bottom top',
+                  scrub: true,
+                },
+              }
+            );
+          }
+        } else if (slot) {
+          // On mobile/tablet, crisp lightweight entrance without continuous scrub overhead
+          gsap.from(depth, {
+            y: 22,
+            opacity: 0.4,
+            duration: 0.45,
+            ease: 'power2.out',
+            clearProps: 'transform,opacity',
+            scrollTrigger: {
+              trigger: anchors[idx] || slot,
+              start: 'top 88%',
+              once: true,
+            },
+          });
         }
       });
 
@@ -141,7 +187,7 @@ export const InteractiveShowcase: React.FC = () => {
               trigger: sectionRef.current,
               start: 'top 38%',
               end: 'bottom 78%',
-              scrub: 0.35,
+              scrub: true,
             },
           }
         );
@@ -168,7 +214,7 @@ export const InteractiveShowcase: React.FC = () => {
 
   const handleStepClick = (idx: number) => {
     setActiveIndex(idx);
-    const el = sectionRef.current?.querySelector(`[data-capture-card="${idx}"]`);
+    const el = sectionRef.current?.querySelector(`[data-capture-anchor="${idx}"]`);
     if (el) {
       el.scrollIntoView({
         behavior: reducedMotion ? 'auto' : 'smooth',
@@ -184,7 +230,11 @@ export const InteractiveShowcase: React.FC = () => {
           {/* Left Sticky Guide */}
           <div className="vshowcase__sticky">
             <div className="vshowcase__head" style={{ marginBottom: 'var(--space-md)' }}>
-              <h2 className="vsection-title">Four views running on one record</h2>
+              <SplitRevealText
+                as="h2"
+                text="Four views running on one record"
+                className="vsection-title"
+              />
               <p className="vsection-lead">
                 Inspect the Windows and Android interfaces.
               </p>
@@ -217,13 +267,20 @@ export const InteractiveShowcase: React.FC = () => {
               </div>
             </div>
 
-            <div className="vshowcase__steps" role="list">
+            <div
+              className="vshowcase__steps"
+              role="list"
+              onPointerLeave={(e) => clearDockWave(e.currentTarget, '.vstep-card')}
+            >
               <div className="vshowcase__rail" aria-hidden="true">
                 <div ref={railFillRef} className="vshowcase__rail-fill" />
               </div>
               {SHOWCASE_STEPS.map((step, idx) => (
                 <div
                   key={step.id}
+                  onPointerEnter={(e) =>
+                    applyDockWave(e.currentTarget.parentElement, e.currentTarget, '.vstep-card')
+                  }
                   className={`vstep-card ${
                     activeIndex === idx ? 'vstep-card--active' : ''
                   }`}
@@ -245,49 +302,53 @@ export const InteractiveShowcase: React.FC = () => {
             </div>
           </div>
 
-          {/* Right Real Screenshot Stream */}
-          <div
-            style={{
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 'var(--space-xl)',
-            }}
-          >
+          {/* Right Sticky 3D Stacked Screenshot Stream */}
+          <div className="vscreen-stack">
             {SHOWCASE_STEPS.map((step, idx) => (
-              <figure
-                key={step.id}
-                data-capture-card={idx}
-                onPointerMove={handleCardMove}
-                onPointerLeave={handleCardLeave}
-                className={`vscreen-figure ${
-                  activeIndex === idx ? 'vscreen-figure--active' : ''
-                }`}
-              >
-                {viewportMode === 'desktop' ? (
-                  <img
-                    src={step.desktopImage}
-                    alt={step.desktopAlt}
-                    width={1440}
-                    height={900}
-                    loading={idx === 0 ? 'eager' : 'lazy'}
-                    className="vscreen-figure__desktop"
-                  />
-                ) : (
-                  <div className="vscreen-figure__mobile-wrap">
-                    <img
-                      src={step.mobileImage}
-                      alt={step.mobileAlt}
-                      width={390}
-                      height={844}
-                      loading={idx === 0 ? 'eager' : 'lazy'}
-                      className="vscreen-figure__mobile"
-                    />
+              <React.Fragment key={step.id}>
+                <div data-capture-anchor={idx} className="vscreen-anchor" aria-hidden="true" />
+                <div
+                  data-capture-slot={idx}
+                  className="vscreen-slot"
+                  style={{ '--stack-idx': idx, zIndex: idx + 1 } as React.CSSProperties}
+                >
+                  <div data-capture-depth={idx} className="vscreen-depth">
+                    <figure
+                      data-capture-card={idx}
+                      onPointerMove={handleCardMove}
+                      onPointerLeave={handleCardLeave}
+                      className={`vscreen-figure ${
+                        activeIndex === idx ? 'vscreen-figure--active' : ''
+                      }`}
+                    >
+                      {viewportMode === 'desktop' ? (
+                        <img
+                          src={step.desktopImage}
+                          alt={step.desktopAlt}
+                          width={1440}
+                          height={900}
+                          loading={idx === 0 ? 'eager' : 'lazy'}
+                          className="vscreen-figure__desktop"
+                        />
+                      ) : (
+                        <div className="vscreen-figure__mobile-wrap">
+                          <img
+                            src={step.mobileImage}
+                            alt={step.mobileAlt}
+                            width={390}
+                            height={844}
+                            loading={idx === 0 ? 'eager' : 'lazy'}
+                            className="vscreen-figure__mobile"
+                          />
+                        </div>
+                      )}
+                      <figcaption className="vscreen-caption">
+                        {step.caption}
+                      </figcaption>
+                    </figure>
                   </div>
-                )}
-                <figcaption className="vscreen-caption">
-                  {step.caption}
-                </figcaption>
-              </figure>
+                </div>
+              </React.Fragment>
             ))}
           </div>
         </div>

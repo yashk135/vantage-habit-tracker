@@ -8,6 +8,8 @@ import {
 } from '../../lib/downloads';
 import { APP_VERSION } from '../../lib/version';
 import { AndroidEmblem, WindowsEmblem } from './PlatformIcons';
+import { SplitRevealText } from './SplitRevealText';
+import { WaveSeam } from './WaveSeam';
 
 gsap.registerPlugin(ScrollTrigger);
 
@@ -62,9 +64,14 @@ export const DownloadSection: React.FC<DownloadSectionProps> = ({ onOpenApp }) =
 
   return (
     <section ref={sectionRef} id="download" className="vdownloads">
+      <WaveSeam variant="to-obsidian" />
       <div className="vsite__container">
         <div className="vdownloads__head">
-          <h2 className="vsection-title">Install VANTAGE everywhere</h2>
+          <SplitRevealText
+            as="h2"
+            text="Install VANTAGE everywhere"
+            className="vsection-title"
+          />
           <p className="vsection-lead">Choose your device.</p>
         </div>
 

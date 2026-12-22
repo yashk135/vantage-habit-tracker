@@ -1143,32 +1143,32 @@
 .vbackdrop__orb {
   position: absolute;
   border-radius: 999px;
-  filter: blur(88px);
-  opacity: 0.28;
-  will-change: transform;
+  opacity: 0.42;
 }
 
 .vbackdrop__orb--sage {
   top: -110px;
   right: -70px;
-  width: 520px;
-  height: 520px;
+  width: 560px;
+  height: 560px;
   background: radial-gradient(
     circle,
-    oklch(68% 0.14 152 / 0.5),
-    transparent 72%
+    oklch(68% 0.14 152 / 0.34) 0%,
+    oklch(68% 0.12 152 / 0.14) 36%,
+    transparent 70%
   );
 }
 
 .vbackdrop__orb--amber {
   bottom: -140px;
   left: -120px;
-  width: 480px;
-  height: 480px;
+  width: 520px;
+  height: 520px;
   background: radial-gradient(
     circle,
-    oklch(72% 0.13 78 / 0.3),
-    transparent 72%
+    oklch(72% 0.13 78 / 0.22) 0%,
+    oklch(72% 0.11 78 / 0.08) 38%,
+    transparent 70%
   );
 }
 
@@ -1178,15 +1178,21 @@
   display: block;
 }
 
-/* Frosted Live Nav + Scroll Progress */
+/* Frosted Live Nav + Scroll Progress (GPU-light on mobile) */
 .vnav {
   position: sticky;
   top: 0;
   z-index: 40;
-  backdrop-filter: blur(18px) saturate(1.25);
-  -webkit-backdrop-filter: blur(18px) saturate(1.25);
-  background-color: oklch(11% 0.01 155 / 0.8);
+  background-color: oklch(11% 0.01 155 / 0.94);
   border-bottom: 1px solid oklch(100% 0 0 / 0.08);
+}
+
+@media (min-width: 64rem) {
+  .vnav {
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    background-color: oklch(11% 0.01 155 / 0.84);
+  }
 }
 
 .vnav__live {
@@ -1254,16 +1260,14 @@
   padding-top: 22px;
   padding-bottom: 18px;
   transform-style: preserve-3d;
-  will-change: transform;
 }
 
 .vworkbench {
   position: relative;
   overflow: hidden;
   box-shadow:
-    0 30px 72px -24px oklch(0% 0 0 / 0.75),
-    0 0 0 1px oklch(100% 0 0 / 0.06),
-    0 0 60px -18px oklch(72% 0.12 152 / 0.16);
+    0 24px 54px -20px oklch(0% 0 0 / 0.7),
+    0 0 0 1px oklch(100% 0 0 / 0.06);
   transition: border-color 0.35s var(--ease-out), box-shadow 0.35s var(--ease-out);
 }
 
@@ -1273,7 +1277,7 @@
   inset: 0;
   pointer-events: none;
   background: radial-gradient(
-    380px circle at var(--mx, 60%) var(--my, 30%),
+    360px circle at var(--mx, 60%) var(--my, 30%),
     oklch(74% 0.13 152 / 0.14),
     transparent 65%
   );
@@ -1294,17 +1298,14 @@
   padding: 6px 12px;
   border-radius: 999px;
   border: 1px solid oklch(100% 0 0 / 0.14);
-  background-color: oklch(14% 0.015 155 / 0.92);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background-color: oklch(14% 0.015 155 / 0.96);
   color: var(--color-ink);
   font-size: 0.74rem;
   font-weight: 500;
   letter-spacing: 0.01em;
   white-space: nowrap;
-  box-shadow: 0 12px 28px -10px oklch(0% 0 0 / 0.72);
+  box-shadow: 0 10px 24px -10px oklch(0% 0 0 / 0.65);
   pointer-events: none;
-  will-change: transform;
 }
 
 .vfloat-badge__dot {
@@ -1619,7 +1620,6 @@
   transition: transform 0.24s ease-out,
     border-color 0.35s var(--ease-out),
     box-shadow 0.35s var(--ease-out);
-  will-change: transform;
 }
 
 .vplatform-card::before {
@@ -1738,7 +1738,6 @@
 
 .vhero__word {
   display: inline-block;
-  will-change: transform;
 }
 
 .vhero__word--shimmer {
@@ -1927,7 +1926,17 @@
   flex: 1;
   height: 14px;
   border-radius: 3px;
-  will-change: transform;
+  animation: vcell-wave 2s ease-in-out var(--cell-delay, 0s) infinite;
+}
+
+@keyframes vcell-wave {
+  0%,
+  100% {
+    transform: translateY(0) scaleY(1);
+  }
+  50% {
+    transform: translateY(-2px) scaleY(1.16);
+  }
 }
 
 .vmini-heat__cell--won {
@@ -2020,7 +2029,6 @@
   transition: transform 0.24s ease-out,
     border-color 0.35s var(--ease-out),
     box-shadow 0.35s var(--ease-out);
-  will-change: transform;
 }
 
 .vscreen-figure::after {
@@ -2043,13 +2051,14 @@
 
 .vscreen-figure--active {
   border-color: oklch(72% 0.12 152 / 0.56);
-  box-shadow: 0 26px 65px -24px oklch(72% 0.14 152 / 0.25);
+  box-shadow: 0 22px 54px -22px oklch(72% 0.14 152 / 0.22);
 }
 
-.vscreen-figure__desktop,
-.vscreen-figure__mobile {
-  transform: scale(1.06);
-  will-change: transform;
+@media (min-width: 64rem) {
+  .vscreen-figure__desktop,
+  .vscreen-figure__mobile {
+    transform: scale(1.05);
+  }
 }
 
 .vscreen-caption {
@@ -2058,25 +2067,24 @@
   background-color: var(--color-paper-2);
 }
 
-/* Film Theater Stage Glow & Playback Progress Track */
+/* Film Theater Stage Glow & Playback Progress Track (blur-free radial gradient) */
 .vfilm__stage {
   position: relative;
 }
 
 .vfilm__aura {
   position: absolute;
-  inset: -16px;
-  border-radius: 26px;
+  inset: -26px;
+  border-radius: 34px;
   background: radial-gradient(
-    ellipse at 50% 45%,
-    oklch(70% 0.13 152 / 0.22),
-    oklch(73% 0.12 80 / 0.11) 46%,
+    ellipse 68% 64% at 50% 48%,
+    oklch(70% 0.13 152 / 0.24) 0%,
+    oklch(73% 0.12 80 / 0.11) 42%,
     transparent 74%
   );
-  filter: blur(34px);
-  opacity: 0.42;
-  transform: scale(0.96);
-  transition: opacity 0.6s var(--ease-out), transform 0.6s var(--ease-out);
+  opacity: 0.48;
+  transform: scale(0.97);
+  transition: opacity 0.5s var(--ease-out), transform 0.5s var(--ease-out);
   pointer-events: none;
   z-index: 0;
 }
@@ -2159,10 +2167,162 @@
   background-color: oklch(91% 0.01 88 / 0.55);
 }
 
+/* === Wow Layer 3: Lightweight Lenis Scroll, Depth Parallax, Split Reveals, 3D Stack & Wave Seams === */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+/* Multi-Speed Depth Rings & Architectural Shards (hidden blur-free ambient depth) */
+.vbackdrop__rings {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.vbackdrop__ring {
+  position: absolute;
+  top: 12vh;
+  left: 50%;
+  border-radius: 999px;
+  border: 1px dashed oklch(74% 0.08 152 / 0.1);
+  transform: translateX(-50%);
+}
+
+.vbackdrop__ring--outer {
+  width: min(92vw, 1080px);
+  height: min(92vw, 1080px);
+}
+
+.vbackdrop__ring--inner {
+  top: 24vh;
+  width: min(64vw, 720px);
+  height: min(64vw, 720px);
+  border-style: solid;
+  border-color: oklch(74% 0.08 152 / 0.06);
+}
+
+.vbackdrop__shards {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.vbackdrop__shard {
+  position: absolute;
+  border-radius: 22px;
+  border: 1px solid oklch(74% 0.1 152 / 0.08);
+  background: linear-gradient(
+    135deg,
+    oklch(72% 0.08 152 / 0.05),
+    transparent 65%
+  );
+}
+
+.vbackdrop__shard--1 {
+  top: 18vh;
+  left: 6vw;
+  width: 160px;
+  height: 160px;
+  transform: rotate(22deg);
+}
+
+.vbackdrop__shard--2 {
+  top: 62vh;
+  right: 8vw;
+  width: 210px;
+  height: 210px;
+  transform: rotate(-16deg);
+}
+
+.vbackdrop__shard--3 {
+  top: 112vh;
+  left: 14vw;
+  width: 120px;
+  height: 120px;
+  transform: rotate(35deg);
+}
+
+/* Split-Word Reveals */
+.vsplit-mask {
+  display: inline-block;
+  overflow: hidden;
+  vertical-align: top;
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+}
+
+.vsplit-word {
+  display: inline-block;
+}
+
+/* Sticky 3D Stacked Showcase Deck */
+.vscreen-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-xl);
+}
+
+.vscreen-anchor {
+  height: 0;
+  margin: 0;
+  padding: 0;
+  pointer-events: none;
+}
+
+.vscreen-depth {
+  transform-style: preserve-3d;
+  transform-origin: center top;
+}
+
+@media (min-width: 64rem) {
+  .vscreen-stack {
+    gap: var(--space-2xl);
+    padding-bottom: var(--space-xl);
+  }
+
+  .vscreen-slot {
+    position: sticky;
+    top: calc(88px + var(--stack-idx, 0) * 16px);
+  }
+}
+
+/* Living Morphing Contour Seams */
+.vwave-seam {
+  position: absolute;
+  top: -70px;
+  left: 0;
+  right: 0;
+  height: 72px;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.vwave-seam__svg {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 200%;
+  height: 100%;
+  display: block;
+}
+
+.valabaster__beam {
+  display: none;
+}
+
+.vdownloads {
+  background: var(--color-paper);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .vbackdrop__orb,
   .vbackdrop__canvas,
   .vbackdrop__aurora,
+  .vbackdrop__rings,
+  .vbackdrop__shards,
+  .vmini-heat__cell,
   .vfloat-badge,
   .vplatform-pill,
   .vhero__word--shimmer,

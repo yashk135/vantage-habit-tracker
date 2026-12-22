@@ -1,5 +1,8 @@
 import React, { useEffect, useRef } from 'react';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { gsap, useGSAP, useReducedMotion } from '../../lib/motion';
+
+gsap.registerPlugin(ScrollTrigger);
 
 interface Particle {
   x: number;
@@ -13,6 +16,9 @@ interface Particle {
 export const LandingBackdrop: React.FC = () => {
   const wrapRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const ringsRef = useRef<HTMLDivElement | null>(null);
+  const shardsRef = useRef<HTMLDivElement | null>(null);
   const orbARef = useRef<HTMLDivElement | null>(null);
   const orbBRef = useRef<HTMLDivElement | null>(null);
   const reducedMotion = useReducedMotion();
@@ -42,6 +48,35 @@ export const LandingBackdrop: React.FC = () => {
           yoyo: true,
         });
       }
+
+      // Lightweight 1:1 parallax depth layers on desktop viewports only
+      if (window.innerWidth >= 768) {
+        const docTrigger = {
+          trigger: document.documentElement,
+          start: 'top top',
+          end: 'bottom bottom',
+          scrub: true,
+        };
+
+        if (gridRef.current) {
+          gsap.to(gridRef.current, { y: -70, ease: 'none', scrollTrigger: docTrigger });
+        }
+        if (ringsRef.current) {
+          gsap.to(ringsRef.current, {
+            y: -170,
+            rotation: 24,
+            ease: 'none',
+            scrollTrigger: docTrigger,
+          });
+        }
+        if (shardsRef.current) {
+          gsap.to(shardsRef.current, {
+            y: -230,
+            ease: 'none',
+            scrollTrigger: docTrigger,
+          });
+        }
+      }
     },
     { scope: wrapRef, dependencies: [reducedMotion] }
   );
@@ -55,8 +90,31 @@ export const LandingBackdrop: React.FC = () => {
     let rafId = 0;
     let w = window.innerWidth;
     let h = window.innerHeight;
-    const dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+    const isMobile = w < 768;
+    const dpr = 1;
     const pointer = { x: w * 0.55, y: h * 0.35, active: false };
+
+    // Pre-render the radial pointer spotlight once instead of allocating gradients per frame
+    const glowRadius = 210;
+    const glowSprite = document.createElement('canvas');
+    glowSprite.width = glowRadius * 2;
+    glowSprite.height = glowRadius * 2;
+    const gctx = glowSprite.getContext('2d');
+    if (gctx) {
+      const grad = gctx.createRadialGradient(
+        glowRadius,
+        glowRadius,
+        0,
+        glowRadius,
+        glowRadius,
+        glowRadius
+      );
+      grad.addColorStop(0, 'rgba(132, 169, 140, 0.14)');
+      grad.addColorStop(0.55, 'rgba(132, 169, 140, 0.045)');
+      grad.addColorStop(1, 'rgba(132, 169, 140, 0)');
+      gctx.fillStyle = grad;
+      gctx.fillRect(0, 0, glowSprite.width, glowSprite.height);
+    }
 
     const resize = () => {
       w = window.innerWidth;
@@ -69,17 +127,21 @@ export const LandingBackdrop: React.FC = () => {
     };
     resize();
 
-    const count = w < 768 ? 28 : 54;
+    const count = isMobile ? 16 : 30;
     const particles: Particle[] = Array.from({ length: count }, () => ({
       x: Math.random() * w,
       y: Math.random() * h,
-      vx: (Math.random() - 0.5) * 0.44,
-      vy: (Math.random() - 0.5) * 0.44 - 0.08,
-      r: 1.3 + Math.random() * 1.8,
-      alpha: 0.24 + Math.random() * 0.34,
+      vx: (Math.random() - 0.5) * 0.38,
+      vy: (Math.random() - 0.5) * 0.38 - 0.06,
+      r: 1.4 + Math.random() * 1.6,
+      alpha: 0.24 + Math.random() * 0.32,
     }));
 
     const smoothPointer = { x: w * 0.55, y: h * 0.35 };
+    const linkDist = isMobile ? 130 : 155;
+    const linkDistSq = linkDist * linkDist;
+    const cursorDistSq = 185 * 185;
+    let lastTick = 0;
 
     const onMove = (e: PointerEvent) => {
       pointer.x = e.clientX;
@@ -89,35 +151,25 @@ export const LandingBackdrop: React.FC = () => {
     const onLeave = () => {
       pointer.active = false;
     };
-    window.addEventListener('pointermove', onMove, { passive: true });
-    window.addEventListener('pointerleave', onLeave);
+    if (!isMobile) {
+      window.addEventListener('pointermove', onMove, { passive: true });
+      window.addEventListener('pointerleave', onLeave);
+    }
     window.addEventListener('resize', resize);
 
-    const tick = () => {
-      if (!document.hidden) {
+    const tick = (now: number) => {
+      // Cap mobile ambient particle redraw at ~30fps so touch scrolling has zero contention
+      if (!document.hidden && (!isMobile || now - lastTick >= 32)) {
+        lastTick = now;
         ctx.clearRect(0, 0, w, h);
 
-        smoothPointer.x += (pointer.x - smoothPointer.x) * 0.09;
-        smoothPointer.y += (pointer.y - smoothPointer.y) * 0.09;
-
-        if (pointer.active) {
-          const glow = ctx.createRadialGradient(
-            smoothPointer.x,
-            smoothPointer.y,
-            0,
-            smoothPointer.x,
-            smoothPointer.y,
-            240
-          );
-          glow.addColorStop(0, 'rgba(132, 169, 140, 0.14)');
-          glow.addColorStop(0.55, 'rgba(132, 169, 140, 0.05)');
-          glow.addColorStop(1, 'rgba(132, 169, 140, 0)');
-          ctx.fillStyle = glow;
-          ctx.fillRect(
-            smoothPointer.x - 240,
-            smoothPointer.y - 240,
-            480,
-            480
+        if (!isMobile && pointer.active) {
+          smoothPointer.x += (pointer.x - smoothPointer.x) * 0.12;
+          smoothPointer.y += (pointer.y - smoothPointer.y) * 0.12;
+          ctx.drawImage(
+            glowSprite,
+            smoothPointer.x - glowRadius,
+            smoothPointer.y - glowRadius
           );
         }
 
@@ -131,40 +183,38 @@ export const LandingBackdrop: React.FC = () => {
           if (p.y > h + 12) p.y = -12;
 
           let boost = 0;
-          if (pointer.active) {
+          if (!isMobile && pointer.active) {
             const dxm = smoothPointer.x - p.x;
             const dym = smoothPointer.y - p.y;
-            const distM = Math.hypot(dxm, dym);
-            if (distM < 230) {
-              boost = (1 - distM / 230) * 0.56;
-              // Gentle magnetic drift toward cursor spotlight
-              p.x += (dxm / (distM || 1)) * boost * 0.45;
-              p.y += (dym / (distM || 1)) * boost * 0.45;
-              if (distM < 185) {
-                ctx.beginPath();
-                ctx.moveTo(p.x, p.y);
-                ctx.lineTo(smoothPointer.x, smoothPointer.y);
-                ctx.strokeStyle = `rgba(132, 169, 140, ${(boost * 0.45).toFixed(3)})`;
-                ctx.lineWidth = 1;
-                ctx.stroke();
-              }
+            const distSq = dxm * dxm + dym * dym;
+            if (distSq < cursorDistSq) {
+              const distM = Math.sqrt(distSq);
+              boost = (1 - distM / 185) * 0.52;
+              ctx.beginPath();
+              ctx.moveTo(p.x, p.y);
+              ctx.lineTo(smoothPointer.x, smoothPointer.y);
+              ctx.strokeStyle = `rgba(132, 169, 140, ${(boost * 0.42).toFixed(2)})`;
+              ctx.lineWidth = 1;
+              ctx.stroke();
             }
           }
 
           ctx.beginPath();
-          ctx.arc(p.x, p.y, p.r + boost * 1.9, 0, Math.PI * 2);
-          ctx.fillStyle = `rgba(132, 169, 140, ${Math.min(0.92, p.alpha + boost).toFixed(3)})`;
+          ctx.arc(p.x, p.y, p.r + boost * 1.6, 0, Math.PI * 2);
+          ctx.fillStyle = `rgba(132, 169, 140, ${Math.min(0.9, p.alpha + boost).toFixed(2)})`;
           ctx.fill();
 
           for (let j = i + 1; j < particles.length; j++) {
             const q = particles[j];
-            const dist = Math.hypot(p.x - q.x, p.y - q.y);
-            if (dist < 155) {
-              const lineAlpha = (1 - dist / 155) * (0.14 + boost * 0.22);
+            const dx = p.x - q.x;
+            const dy = p.y - q.y;
+            const distSq = dx * dx + dy * dy;
+            if (distSq < linkDistSq) {
+              const lineAlpha = (1 - Math.sqrt(distSq) / linkDist) * (0.14 + boost * 0.2);
               ctx.beginPath();
               ctx.moveTo(p.x, p.y);
               ctx.lineTo(q.x, q.y);
-              ctx.strokeStyle = `rgba(132, 169, 140, ${lineAlpha.toFixed(3)})`;
+              ctx.strokeStyle = `rgba(132, 169, 140, ${lineAlpha.toFixed(2)})`;
               ctx.lineWidth = 1;
               ctx.stroke();
             }
@@ -178,15 +228,26 @@ export const LandingBackdrop: React.FC = () => {
 
     return () => {
       window.cancelAnimationFrame(rafId);
-      window.removeEventListener('pointermove', onMove);
-      window.removeEventListener('pointerleave', onLeave);
+      if (!isMobile) {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerleave', onLeave);
+      }
       window.removeEventListener('resize', resize);
     };
   }, [reducedMotion]);
 
   return (
     <div ref={wrapRef} className="vbackdrop" aria-hidden="true">
-      <div className="vbackdrop__grid" />
+      <div ref={gridRef} className="vbackdrop__grid" />
+      <div ref={ringsRef} className="vbackdrop__rings">
+        <span className="vbackdrop__ring vbackdrop__ring--outer" />
+        <span className="vbackdrop__ring vbackdrop__ring--inner" />
+      </div>
+      <div ref={shardsRef} className="vbackdrop__shards">
+        <span className="vbackdrop__shard vbackdrop__shard--1" />
+        <span className="vbackdrop__shard vbackdrop__shard--2" />
+        <span className="vbackdrop__shard vbackdrop__shard--3" />
+      </div>
       <div className="vbackdrop__aurora" />
       <div ref={orbARef} className="vbackdrop__orb vbackdrop__orb--sage" />
       <div ref={orbBRef} className="vbackdrop__orb vbackdrop__orb--amber" />

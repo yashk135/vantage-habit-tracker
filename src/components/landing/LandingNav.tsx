@@ -27,7 +27,7 @@ export const LandingNav: React.FC<LandingNavProps> = ({ onOpenApp }) => {
             trigger: document.documentElement,
             start: 'top top',
             end: 'bottom bottom',
-            scrub: 0.25,
+            scrub: true,
           },
         }
       );

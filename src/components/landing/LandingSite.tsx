@@ -1,5 +1,6 @@
 import React from 'react';
 import './landing.css';
+import { LandingMotionFX } from './LandingMotionFX';
 import { LandingBackdrop } from './LandingBackdrop';
 import { LandingNav } from './LandingNav';
 import { HeroSection } from './HeroSection';
@@ -17,6 +18,7 @@ interface LandingSiteProps {
 export const LandingSite: React.FC<LandingSiteProps> = ({ onOpenApp }) => {
   return (
     <div className="vsite">
+      <LandingMotionFX />
       <LandingBackdrop />
       <LandingNav onOpenApp={onOpenApp} />
       <main className="vsite__main">
