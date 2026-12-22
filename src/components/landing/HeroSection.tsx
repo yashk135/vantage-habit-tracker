@@ -1,4 +1,4 @@
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Check, CheckCircle2 } from 'lucide-react';
 import { gsap, MOTION_EASE, useGSAP, useReducedMotion } from '../../lib/motion';
 import {
@@ -30,11 +30,23 @@ const INITIAL_HABITS: SampleHabit[] = [
 const RING_RADIUS = 38;
 const RING_CIRCUMFERENCE = 2 * Math.PI * RING_RADIUS;
 
+const formatClock = (totalSeconds: number): string => {
+  const mins = Math.floor(totalSeconds / 60);
+  const secs = totalSeconds % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+};
+
 export const HeroSection: React.FC<HeroSectionProps> = ({ onOpenApp }) => {
   const heroRef = useRef<HTMLElement | null>(null);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const workbenchRef = useRef<HTMLElement | null>(null);
+  const orbDotRef = useRef<SVGCircleElement | null>(null);
   const ringRef = useRef<SVGCircleElement | null>(null);
   const todayFillRef = useRef<HTMLDivElement | null>(null);
   const pctRef = useRef<HTMLSpanElement | null>(null);
+  const quickRotateXRef = useRef<gsap.QuickToFunc | null>(null);
+  const quickRotateYRef = useRef<gsap.QuickToFunc | null>(null);
+  const [overtimeSec, setOvertimeSec] = useState(252);
 
   const reducedMotion = useReducedMotion();
   const [habits, setHabits] = useState<SampleHabit[]>(INITIAL_HABITS);
@@ -52,19 +64,96 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onOpenApp }) => {
       if (reducedMotion || !heroRef.current) return;
       gsap.fromTo(
         '[data-hero-enter]',
-        { y: 12 },
+        { y: 16, opacity: 0.7 },
         {
           y: 0,
-          duration: 0.45,
+          opacity: 1,
+          duration: 0.52,
           stagger: 0.06,
           ease: MOTION_EASE,
           force3D: true,
-          clearProps: 'transform',
+          clearProps: 'transform,opacity',
         }
       );
+
+      if (stageRef.current) {
+        gsap.set(stageRef.current, {
+          transformPerspective: 1200,
+          transformStyle: 'preserve-3d',
+        });
+        quickRotateXRef.current = gsap.quickTo(stageRef.current, 'rotateX', {
+          duration: 0.45,
+          ease: 'power3.out',
+        });
+        quickRotateYRef.current = gsap.quickTo(stageRef.current, 'rotateY', {
+          duration: 0.45,
+          ease: 'power3.out',
+        });
+      }
+
+      if (workbenchRef.current) {
+        gsap.to(workbenchRef.current, {
+          y: -7,
+          duration: 3.4,
+          repeat: -1,
+          yoyo: true,
+          ease: 'sine.inOut',
+        });
+      }
+
+      const badges = gsap.utils.toArray<HTMLElement>('[data-float-badge]', heroRef.current);
+      badges.forEach((badge, idx) => {
+        gsap.to(badge, {
+          y: idx % 2 === 0 ? -9 : 8,
+          rotation: idx % 2 === 0 ? -1.4 : 1.4,
+          duration: 2.7 + idx * 0.55,
+          delay: idx * 0.35,
+          repeat: -1,
+          yoyo: true,
+          ease: 'sine.inOut',
+        });
+      });
+
+      if (orbDotRef.current) {
+        gsap.to(orbDotRef.current, {
+          rotation: 360,
+          svgOrigin: '48 48',
+          duration: 8,
+          repeat: -1,
+          ease: 'none',
+        });
+      }
     },
     { scope: heroRef, dependencies: [reducedMotion] }
   );
+
+  useEffect(() => {
+    if (reducedMotion) return;
+    const id = window.setInterval(() => {
+      if (!document.hidden) {
+        setOvertimeSec((prev) => prev + 1);
+      }
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [reducedMotion]);
+
+  const handleStageMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (reducedMotion || !stageRef.current) return;
+    const rect = stageRef.current.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width - 0.5;
+    const ny = (e.clientY - rect.top) / rect.height - 0.5;
+    quickRotateYRef.current?.(nx * 10);
+    quickRotateXRef.current?.(-ny * 8);
+    if (workbenchRef.current) {
+      workbenchRef.current.style.setProperty('--mx', `${((nx + 0.5) * 100).toFixed(1)}%`);
+      workbenchRef.current.style.setProperty('--my', `${((ny + 0.5) * 100).toFixed(1)}%`);
+    }
+  };
+
+  const handleStageLeave = () => {
+    quickRotateXRef.current?.(0);
+    quickRotateYRef.current?.(0);
+  };
 
   useGSAP(
     () => {
@@ -179,11 +268,30 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onOpenApp }) => {
         </div>
 
         {/* Interactive Hero Signature: Try the 80% Win Rule live */}
-        <figure
-          data-hero-enter
-          className="vworkbench"
-          aria-label="Interactive 80% Win Rule simulator"
+        <div
+          ref={stageRef}
+          className="vhero__stage"
+          onPointerMove={handleStageMove}
+          onPointerLeave={handleStageLeave}
         >
+          <div data-hero-enter data-float-badge className="vfloat-badge vfloat-badge--tl">
+            <span className="vfloat-badge__dot" />
+            <span>Ghost Duel · Live</span>
+          </div>
+          <div data-hero-enter data-float-badge className="vfloat-badge vfloat-badge--tr">
+            <span className="vfloat-badge__mono">80%</span>
+            <span>Win Rule Gate</span>
+          </div>
+          <div data-hero-enter data-float-badge className="vfloat-badge vfloat-badge--br">
+            <span className="vfloat-badge__label">Overtime</span>
+            <span className="vfloat-badge__mono">+{formatClock(overtimeSec)}</span>
+          </div>
+          <figure
+            ref={workbenchRef}
+            data-hero-enter
+            className="vworkbench"
+            aria-label="Interactive 80% Win Rule simulator"
+          >
           <div className="vworkbench__head">
             <div>
               <h2 className="vworkbench__title">Self-Competition Duel</h2>
@@ -268,6 +376,13 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onOpenApp }) => {
                     RING_CIRCUMFERENCE - (scorePct / 100) * RING_CIRCUMFERENCE
                   }
                 />
+                <circle
+                  ref={orbDotRef}
+                  cx="48"
+                  cy="10"
+                  r="3.4"
+                  fill={isWonDay ? 'var(--color-accent)' : 'var(--color-amber)'}
+                />
               </svg>
               <div className="vring__label">
                 <span ref={pctRef} className="vring__pct vsite__num">
@@ -304,6 +419,7 @@ export const HeroSection: React.FC<HeroSectionProps> = ({ onOpenApp }) => {
             </a>
           </div>
         </figure>
+        </div>
       </div>
     </section>
   );

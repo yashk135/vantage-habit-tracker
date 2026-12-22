@@ -75,6 +75,7 @@ const SHOWCASE_STEPS: ShowcaseStep[] = [
 
 export const InteractiveShowcase: React.FC = () => {
   const sectionRef = useRef<HTMLElement | null>(null);
+  const railFillRef = useRef<HTMLDivElement | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
   const [viewportMode, setViewportMode] = useState<'desktop' | 'android'>('desktop');
   const reducedMotion = useReducedMotion();
@@ -91,7 +92,42 @@ export const InteractiveShowcase: React.FC = () => {
           onEnter: () => setActiveIndex(idx),
           onEnterBack: () => setActiveIndex(idx),
         });
+
+        gsap.fromTo(
+          card,
+          { y: 42, scale: 0.94, rotateX: 7, opacity: 0.72 },
+          {
+            y: 0,
+            scale: 1,
+            rotateX: 0,
+            opacity: 1,
+            ease: 'power2.out',
+            scrollTrigger: {
+              trigger: card,
+              start: 'top 88%',
+              end: 'top 38%',
+              scrub: 0.65,
+            },
+          }
+        );
       });
+
+      if (railFillRef.current) {
+        gsap.fromTo(
+          railFillRef.current,
+          { scaleY: 0 },
+          {
+            scaleY: 1,
+            ease: 'none',
+            scrollTrigger: {
+              trigger: sectionRef.current,
+              start: 'top 38%',
+              end: 'bottom 78%',
+              scrub: 0.35,
+            },
+          }
+        );
+      }
     },
     { scope: sectionRef, dependencies: [reducedMotion] }
   );
@@ -148,6 +184,9 @@ export const InteractiveShowcase: React.FC = () => {
             </div>
 
             <div className="vshowcase__steps" role="list">
+              <div className="vshowcase__rail" aria-hidden="true">
+                <div ref={railFillRef} className="vshowcase__rail-fill" />
+              </div>
               {SHOWCASE_STEPS.map((step, idx) => (
                 <div
                   key={step.id}

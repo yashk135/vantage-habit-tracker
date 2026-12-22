@@ -1084,7 +1084,600 @@
   color: var(--color-muted);
 }
 
+/* === Living Atmospheric Backdrop & Motion Architecture === */
+.vsite {
+  position: relative;
+}
+
+.vsite__main {
+  position: relative;
+  z-index: 1;
+}
+
+.vhero,
+.vshowcase,
+.vfilm {
+  position: relative;
+  background-color: transparent;
+}
+
+.vhero {
+  overflow-x: clip;
+}
+
+.valabaster {
+  position: relative;
+  z-index: 1;
+}
+
+.vfooter {
+  position: relative;
+  z-index: 1;
+  background-color: var(--color-paper);
+}
+
+.vbackdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.vbackdrop__grid {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(
+    circle at 1px 1px,
+    oklch(80% 0.04 152 / 0.085) 1px,
+    transparent 0
+  );
+  background-size: 38px 38px;
+  mask-image: radial-gradient(
+    ellipse 85% 72% at 50% 35%,
+    black 15%,
+    transparent 92%
+  );
+}
+
+.vbackdrop__orb {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(88px);
+  opacity: 0.28;
+  will-change: transform;
+}
+
+.vbackdrop__orb--sage {
+  top: -110px;
+  right: -70px;
+  width: 520px;
+  height: 520px;
+  background: radial-gradient(
+    circle,
+    oklch(68% 0.14 152 / 0.5),
+    transparent 72%
+  );
+}
+
+.vbackdrop__orb--amber {
+  bottom: -140px;
+  left: -120px;
+  width: 480px;
+  height: 480px;
+  background: radial-gradient(
+    circle,
+    oklch(72% 0.13 78 / 0.3),
+    transparent 72%
+  );
+}
+
+.vbackdrop__canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+/* Frosted Live Nav + Scroll Progress */
+.vnav {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  backdrop-filter: blur(18px) saturate(1.25);
+  -webkit-backdrop-filter: blur(18px) saturate(1.25);
+  background-color: oklch(11% 0.01 155 / 0.8);
+  border-bottom: 1px solid oklch(100% 0 0 / 0.08);
+}
+
+.vnav__live {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: var(--font-outlier);
+  font-size: 0.7rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  color: var(--color-accent);
+  background-color: oklch(72% 0.12 152 / 0.12);
+  border: 1px solid oklch(72% 0.12 152 / 0.32);
+}
+
+.vnav__pulse {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background-color: var(--color-accent);
+  animation: vpulse-ring 2.1s infinite ease-out;
+}
+
+@keyframes vpulse-ring {
+  0% {
+    box-shadow: 0 0 0 0 oklch(72% 0.14 152 / 0.65);
+  }
+  70% {
+    box-shadow: 0 0 0 8px oklch(72% 0.14 152 / 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 oklch(72% 0.14 152 / 0);
+  }
+}
+
+.vnav__progress-track {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
+  background-color: oklch(100% 0 0 / 0.05);
+  pointer-events: none;
+  overflow: hidden;
+}
+
+.vnav__progress-fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  transform: scaleX(0);
+  background: linear-gradient(
+    90deg,
+    var(--color-accent),
+    oklch(78% 0.12 84)
+  );
+  will-change: transform;
+}
+
+/* Hero Floating 3D Workbench + Orbital Micro-Badges */
+.vhero__stage {
+  position: relative;
+  padding-top: 22px;
+  padding-bottom: 18px;
+  transform-style: preserve-3d;
+  will-change: transform;
+}
+
+.vworkbench {
+  position: relative;
+  overflow: hidden;
+  box-shadow:
+    0 30px 72px -24px oklch(0% 0 0 / 0.75),
+    0 0 0 1px oklch(100% 0 0 / 0.06),
+    0 0 60px -18px oklch(72% 0.12 152 / 0.16);
+  transition: border-color 0.35s var(--ease-out), box-shadow 0.35s var(--ease-out);
+}
+
+.vworkbench::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    380px circle at var(--mx, 60%) var(--my, 30%),
+    oklch(74% 0.13 152 / 0.14),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 0.35s var(--ease-out);
+}
+
+.vhero__stage:hover .vworkbench::before {
+  opacity: 1;
+}
+
+.vfloat-badge {
+  position: absolute;
+  z-index: 4;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  border: 1px solid oklch(100% 0 0 / 0.14);
+  background-color: oklch(14% 0.015 155 / 0.92);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: var(--color-ink);
+  font-size: 0.74rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  box-shadow: 0 12px 28px -10px oklch(0% 0 0 / 0.72);
+  pointer-events: none;
+  will-change: transform;
+}
+
+.vfloat-badge__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 999px;
+  background-color: var(--color-accent);
+  animation: vpulse-ring 2s infinite ease-out;
+}
+
+.vfloat-badge__mono {
+  font-family: var(--font-outlier);
+  font-weight: 700;
+  color: var(--color-accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.vfloat-badge__label {
+  color: var(--color-muted);
+}
+
+.vfloat-badge--tl {
+  top: 4px;
+  left: -12px;
+}
+
+.vfloat-badge--tr {
+  top: 2px;
+  right: -10px;
+}
+
+.vfloat-badge--br {
+  bottom: 0;
+  right: 14px;
+  border-color: oklch(76% 0.14 78 / 0.36);
+}
+
+.vfloat-badge--br .vfloat-badge__mono {
+  color: var(--color-amber);
+}
+
+@media (max-width: 63.99rem) {
+  .vfloat-badge--tl {
+    left: 8px;
+  }
+
+  .vfloat-badge--tr {
+    right: 8px;
+  }
+}
+
+@media (max-width: 31.99rem) {
+  .vfloat-badge--tr {
+    display: none;
+  }
+}
+
+/* Continuous Dual-Row Kinetic Ticker Band */
+.vticker {
+  position: relative;
+  z-index: 1;
+  overflow: hidden;
+  padding-block: 18px;
+  border-top: 1px solid oklch(100% 0 0 / 0.08);
+  border-bottom: 1px solid oklch(100% 0 0 / 0.08);
+  background: linear-gradient(
+    90deg,
+    oklch(13% 0.014 155 / 0.94),
+    oklch(16% 0.02 155 / 0.74),
+    oklch(13% 0.014 155 / 0.94)
+  );
+  mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    black 6%,
+    black 94%,
+    transparent 100%
+  );
+  -webkit-mask-image: linear-gradient(
+    90deg,
+    transparent 0%,
+    black 6%,
+    black 94%,
+    transparent 100%
+  );
+}
+
+.vticker__row {
+  display: flex;
+  width: max-content;
+  padding-block: 5px;
+}
+
+.vticker__row--subtle {
+  opacity: 0.78;
+}
+
+.vticker__track {
+  display: flex;
+  flex-shrink: 0;
+  will-change: transform;
+}
+
+.vticker__group {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+  padding-right: 28px;
+}
+
+.vticker__item {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font-family: var(--font-display);
+  font-size: 0.84rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--color-ink);
+  white-space: nowrap;
+}
+
+.vticker__item--mono {
+  font-family: var(--font-outlier);
+  font-size: 0.75rem;
+  font-weight: 500;
+  color: var(--color-muted);
+  letter-spacing: 0.06em;
+}
+
+.vticker__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background-color: var(--color-accent);
+}
+
+.vticker__diamond {
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  background-color: var(--color-amber);
+}
+
+/* Showcase Scroll Progress Rail + 3D Depth Capture Lift */
+.vshowcase__steps {
+  position: relative;
+  padding-left: 18px;
+}
+
+.vshowcase__rail {
+  position: absolute;
+  left: 0;
+  top: 8px;
+  bottom: 8px;
+  width: 2px;
+  border-radius: 999px;
+  background-color: oklch(100% 0 0 / 0.1);
+  overflow: hidden;
+}
+
+.vshowcase__rail-fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: top center;
+  transform: scaleY(0);
+  background: linear-gradient(
+    180deg,
+    var(--color-accent),
+    oklch(78% 0.12 84)
+  );
+  will-change: transform;
+}
+
+.vstep-card--active {
+  transform: translateX(4px);
+  box-shadow: 0 12px 30px -18px oklch(72% 0.12 152 / 0.45);
+}
+
+.vscreen-figure {
+  transform-origin: center center;
+  transition: transform 0.38s var(--ease-out),
+    border-color 0.35s var(--ease-out),
+    box-shadow 0.38s var(--ease-out);
+  will-change: transform;
+}
+
+.vscreen-figure:hover {
+  transform: translateY(-4px);
+  border-color: oklch(72% 0.12 152 / 0.52);
+  box-shadow: 0 28px 65px -24px oklch(0% 0 0 / 0.78);
+}
+
+/* Film Theater Active Glow + Equalizer Bars */
+.vfilm__frame {
+  transition: border-color 0.4s var(--ease-out), box-shadow 0.4s var(--ease-out);
+}
+
+.vfilm__frame--playing {
+  border-color: oklch(72% 0.12 152 / 0.65);
+  box-shadow:
+    0 32px 85px -26px oklch(72% 0.14 152 / 0.35),
+    0 0 0 1px oklch(72% 0.12 152 / 0.22);
+}
+
+.veq {
+  display: inline-flex;
+  align-items: flex-end;
+  gap: 2px;
+  width: 14px;
+  height: 14px;
+  padding-bottom: 1px;
+}
+
+.veq__bar {
+  width: 3px;
+  border-radius: 2px;
+  background-color: var(--color-accent);
+  animation: veq-bounce 0.85s ease-in-out infinite;
+}
+
+.veq__bar:nth-child(1) {
+  height: 55%;
+  animation-delay: 0s;
+}
+
+.veq__bar:nth-child(2) {
+  height: 100%;
+  animation-delay: 0.22s;
+}
+
+.veq__bar:nth-child(3) {
+  height: 70%;
+  animation-delay: 0.44s;
+}
+
+@keyframes veq-bounce {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+/* Architecture Metric Count-Up Cards */
+.vmetrics {
+  margin-top: var(--space-2xl);
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--space-md);
+}
+
+@media (min-width: 60rem) {
+  .vmetrics {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+.vmetric-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: var(--space-lg);
+  border-radius: var(--radius-card);
+  background-color: oklch(98% 0.005 90 / 0.72);
+  border: 1px solid var(--color-alabaster-rule);
+  transition: transform 0.32s var(--ease-out),
+    border-color 0.32s var(--ease-out),
+    box-shadow 0.32s var(--ease-out);
+}
+
+.vmetric-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--color-accent-ink);
+  box-shadow: 0 18px 36px -22px oklch(20% 0.02 152 / 0.28);
+}
+
+.vmetric-card__num {
+  font-family: var(--font-outlier);
+  font-size: clamp(1.9rem, 2.2vw + 1.1rem, 2.75rem);
+  font-weight: 800;
+  line-height: 1;
+  color: var(--color-accent-ink);
+}
+
+.vmetric-card__label {
+  font-family: var(--font-display);
+  font-size: var(--text-md);
+  font-weight: 700;
+  color: var(--color-alabaster-ink);
+}
+
+.vmetric-card__detail {
+  font-size: var(--text-xs);
+  color: var(--color-alabaster-muted);
+  line-height: 1.45;
+}
+
+/* Download Platform Pointer Spotlight + Floating Recommended Pill */
+.vdownloads {
+  position: relative;
+  z-index: 1;
+  background: linear-gradient(180deg, transparent 0%, var(--color-paper) 34%);
+}
+
+.vplatform-card {
+  position: relative;
+  overflow: hidden;
+  transition: transform 0.35s var(--ease-out),
+    border-color 0.35s var(--ease-out),
+    box-shadow 0.35s var(--ease-out);
+}
+
+.vplatform-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    320px circle at var(--mx, 50%) var(--my, 20%),
+    oklch(72% 0.13 152 / 0.14),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 0.3s var(--ease-out);
+}
+
+.vplatform-card:hover {
+  transform: translateY(-6px);
+  border-color: oklch(72% 0.12 152 / 0.55);
+  box-shadow: 0 28px 60px -24px oklch(0% 0 0 / 0.72);
+}
+
+.vplatform-card:hover::before {
+  opacity: 1;
+}
+
+.vplatform-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-family: var(--font-outlier);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-accent);
+  background-color: oklch(72% 0.12 152 / 0.14);
+  border: 1px solid oklch(72% 0.12 152 / 0.38);
+  animation: vpill-float 3s ease-in-out infinite;
+}
+
+@keyframes vpill-float {
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  .vbackdrop__orb,
+  .vbackdrop__canvas,
+  .vfloat-badge,
+  .vplatform-pill {
+    animation: none !important;
+  }
+
   .vsite *,
   .vsite *::before,
   .vsite *::after {

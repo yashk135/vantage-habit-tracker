@@ -1,12 +1,42 @@
-import React from 'react';
+import React, { useRef } from 'react';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { gsap, useGSAP, useReducedMotion } from '../../lib/motion';
+import { APP_VERSION } from '../../lib/version';
+
+gsap.registerPlugin(ScrollTrigger);
 
 interface LandingNavProps {
   onOpenApp: () => void;
 }
 
 export const LandingNav: React.FC<LandingNavProps> = ({ onOpenApp }) => {
+  const navRef = useRef<HTMLElement | null>(null);
+  const progressRef = useRef<HTMLDivElement | null>(null);
+  const reducedMotion = useReducedMotion();
+
+  useGSAP(
+    () => {
+      if (reducedMotion || !progressRef.current) return;
+      gsap.fromTo(
+        progressRef.current,
+        { scaleX: 0 },
+        {
+          scaleX: 1,
+          ease: 'none',
+          scrollTrigger: {
+            trigger: document.documentElement,
+            start: 'top top',
+            end: 'bottom bottom',
+            scrub: 0.25,
+          },
+        }
+      );
+    },
+    { scope: navRef, dependencies: [reducedMotion] }
+  );
+
   return (
-    <header className="vnav">
+    <header ref={navRef} className="vnav">
       <div className="vsite__container vnav__inner">
         <a href="#top" className="vnav__brand" aria-label="VANTAGE home">
           <img
@@ -17,6 +47,10 @@ export const LandingNav: React.FC<LandingNavProps> = ({ onOpenApp }) => {
             className="rounded-md"
           />
           <span>VANTAGE</span>
+          <span className="vnav__live" aria-label={`Live build ${APP_VERSION}`}>
+            <span className="vnav__pulse" />
+            <span>v{APP_VERSION}</span>
+          </span>
         </a>
 
         <nav className="vnav__links" aria-label="Primary sections">
@@ -40,6 +74,10 @@ export const LandingNav: React.FC<LandingNavProps> = ({ onOpenApp }) => {
             Open Web App
           </button>
         </div>
+      </div>
+
+      <div className="vnav__progress-track" aria-hidden="true">
+        <div ref={progressRef} className="vnav__progress-fill" />
       </div>
     </header>
   );

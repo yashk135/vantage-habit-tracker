@@ -1,7 +1,9 @@
 import React from 'react';
 import './landing.css';
+import { LandingBackdrop } from './LandingBackdrop';
 import { LandingNav } from './LandingNav';
 import { HeroSection } from './HeroSection';
+import { KineticTickerBand } from './KineticTickerBand';
 import { InteractiveShowcase } from './InteractiveShowcase';
 import { FilmTheaterSection } from './FilmTheaterSection';
 import { ArchitectureBand } from './ArchitectureBand';
@@ -15,9 +17,11 @@ interface LandingSiteProps {
 export const LandingSite: React.FC<LandingSiteProps> = ({ onOpenApp }) => {
   return (
     <div className="vsite">
+      <LandingBackdrop />
       <LandingNav onOpenApp={onOpenApp} />
-      <main>
+      <main className="vsite__main">
         <HeroSection onOpenApp={onOpenApp} />
+        <KineticTickerBand />
         <InteractiveShowcase />
         <FilmTheaterSection />
         <ArchitectureBand />

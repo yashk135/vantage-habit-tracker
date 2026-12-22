@@ -1,6 +1,9 @@
 import React, { useRef, useState } from 'react';
-import { Pause, Play, Volume2, VolumeX } from 'lucide-react';
-import { useReducedMotion } from '../../lib/motion';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { Pause, Play, VolumeX } from 'lucide-react';
+import { gsap, useGSAP, useReducedMotion } from '../../lib/motion';
+
+gsap.registerPlugin(ScrollTrigger);
 
 type FilmId = 'walkthrough' | 'launch';
 
@@ -61,12 +64,37 @@ const FILMS: Record<FilmId, FilmEntry> = {
 };
 
 export const FilmTheaterSection: React.FC = () => {
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const frameRef = useRef<HTMLElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const reducedMotion = useReducedMotion();
   const [activeId, setActiveId] = useState<FilmId>('walkthrough');
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
+
+  useGSAP(
+    () => {
+      if (reducedMotion || !sectionRef.current || !frameRef.current) return;
+      gsap.fromTo(
+        frameRef.current,
+        { y: 38, scale: 0.94, opacity: 0.85 },
+        {
+          y: 0,
+          scale: 1,
+          opacity: 1,
+          ease: 'power2.out',
+          scrollTrigger: {
+            trigger: sectionRef.current,
+            start: 'top 82%',
+            end: 'top 28%',
+            scrub: 0.7,
+          },
+        }
+      );
+    },
+    { scope: sectionRef, dependencies: [reducedMotion] }
+  );
 
   const film = FILMS[activeId];
 
@@ -141,7 +169,7 @@ export const FilmTheaterSection: React.FC = () => {
     : -1;
 
   return (
-    <section id="film" className="vfilm">
+    <section ref={sectionRef} id="film" className="vfilm">
       <div className="vsite__container">
         <div
           className="vfilm__tabs"
@@ -200,14 +228,22 @@ export const FilmTheaterSection: React.FC = () => {
               {muted ? (
                 <VolumeX className="w-4 h-4 shrink-0" aria-hidden="true" />
               ) : (
-                <Volume2 className="w-4 h-4 shrink-0" aria-hidden="true" />
+                <span className="veq" aria-hidden="true">
+                  <span className="veq__bar" />
+                  <span className="veq__bar" />
+                  <span className="veq__bar" />
+                </span>
               )}
               <span>{muted ? 'Enable sound' : 'Sound on'}</span>
             </button>
           </div>
         </div>
 
-        <figure className="vfilm__frame" style={{ margin: 0 }}>
+        <figure
+          ref={frameRef}
+          className={`vfilm__frame ${playing ? 'vfilm__frame--playing' : ''}`}
+          style={{ margin: 0 }}
+        >
           <video
             key={film.id}
             ref={videoRef}

@@ -1,4 +1,52 @@
-import React from 'react';
+import React, { useRef } from 'react';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import { gsap, useGSAP, useReducedMotion } from '../../lib/motion';
+
+gsap.registerPlugin(ScrollTrigger);
+
+interface ArchitectureMetric {
+  id: string;
+  start: number;
+  end: number;
+  suffix: string;
+  label: string;
+  detail: string;
+}
+
+const ARCHITECTURE_METRICS: ArchitectureMetric[] = [
+  {
+    id: 'win-rule',
+    start: 0,
+    end: 80,
+    suffix: '%',
+    label: 'Daily Win Gate',
+    detail: 'Locks momentum instead of punishing one miss',
+  },
+  {
+    id: 'days',
+    start: 0,
+    end: 365,
+    suffix: '+',
+    label: 'Challenge Horizon',
+    detail: 'Multi-month discipline arenas on one ledger',
+  },
+  {
+    id: 'views',
+    start: 0,
+    end: 6,
+    suffix: '',
+    label: 'Live Workspaces',
+    detail: 'Duel, Matrix, Heatmap, Clock, Daily, Settings',
+  },
+  {
+    id: 'latency',
+    start: 180,
+    end: 0,
+    suffix: 'ms',
+    label: 'Offline Save Lag',
+    detail: 'Instant local writes synced via Supabase',
+  },
+];
 
 const COMPARISON_ROWS = [
   {
@@ -39,8 +87,80 @@ const SYSTEM_PILLARS = [
 ];
 
 export const ArchitectureBand: React.FC = () => {
+  const bandRef = useRef<HTMLElement | null>(null);
+  const reducedMotion = useReducedMotion();
+
+  useGSAP(
+    () => {
+      if (reducedMotion || !bandRef.current) return;
+
+      const metricEls = gsap.utils.toArray<HTMLElement>('[data-arch-num]', bandRef.current);
+      metricEls.forEach((el, idx) => {
+        const meta = ARCHITECTURE_METRICS[idx];
+        if (!meta) return;
+        const obj = { val: meta.start };
+        gsap.to(obj, {
+          val: meta.end,
+          duration: 1.35,
+          ease: 'power3.out',
+          scrollTrigger: {
+            trigger: el,
+            start: 'top 88%',
+            once: true,
+          },
+          onUpdate: () => {
+            el.textContent = `${Math.round(obj.val)}${meta.suffix}`;
+          },
+        });
+      });
+
+      gsap.from('.vmetric-card', {
+        y: 26,
+        opacity: 0,
+        duration: 0.55,
+        stagger: 0.08,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '.vmetrics',
+          start: 'top 85%',
+          once: true,
+        },
+      });
+
+      gsap.from('.vcompare tbody tr', {
+        x: -24,
+        opacity: 0,
+        duration: 0.5,
+        stagger: 0.08,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '.vcompare',
+          start: 'top 85%',
+          once: true,
+        },
+      });
+
+      gsap.from('.vparity__item', {
+        y: 28,
+        opacity: 0,
+        duration: 0.55,
+        stagger: 0.1,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '.vparity',
+          start: 'top 88%',
+          once: true,
+        },
+      });
+    },
+    { scope: bandRef, dependencies: [reducedMotion] }
+  );
+
   return (
-    <section id="system" className="valabaster">
+    <section ref={bandRef} id="system" className="valabaster">
       <div className="vsite__container">
         <div className="vshowcase__head">
           <h2 className="vsection-title">
@@ -49,6 +169,22 @@ export const ArchitectureBand: React.FC = () => {
           <p className="vsection-lead">
             One off night never erases forty clean mornings.
           </p>
+        </div>
+
+        <div className="vmetrics" aria-label="System benchmarks">
+          {ARCHITECTURE_METRICS.map((m) => (
+            <div key={m.id} className="vmetric-card">
+              <span
+                data-arch-num
+                className="vmetric-card__num vsite__num"
+              >
+                {m.end}
+                {m.suffix}
+              </span>
+              <span className="vmetric-card__label">{m.label}</span>
+              <span className="vmetric-card__detail">{m.detail}</span>
+            </div>
+          ))}
         </div>
 
         <table className="vcompare">

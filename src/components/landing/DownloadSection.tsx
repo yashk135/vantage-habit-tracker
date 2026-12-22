@@ -1,5 +1,7 @@
-import React from 'react';
+import React, { useRef } from 'react';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { Globe } from 'lucide-react';
+import { gsap, useGSAP, useReducedMotion } from '../../lib/motion';
 import {
   detectVisitorPlatform,
   PLATFORM_DOWNLOADS,
@@ -7,17 +9,50 @@ import {
 import { APP_VERSION } from '../../lib/version';
 import { AndroidEmblem, WindowsEmblem } from './PlatformIcons';
 
+gsap.registerPlugin(ScrollTrigger);
+
 interface DownloadSectionProps {
   onOpenApp: () => void;
 }
 
 export const DownloadSection: React.FC<DownloadSectionProps> = ({ onOpenApp }) => {
+  const sectionRef = useRef<HTMLElement | null>(null);
+  const reducedMotion = useReducedMotion();
   const visitor = detectVisitorPlatform();
   const win = PLATFORM_DOWNLOADS.windows;
   const android = PLATFORM_DOWNLOADS.android;
 
+  useGSAP(
+    () => {
+      if (reducedMotion || !sectionRef.current) return;
+      gsap.from('.vplatform-card', {
+        y: 34,
+        rotateX: 6,
+        opacity: 0,
+        duration: 0.6,
+        stagger: 0.1,
+        ease: 'power2.out',
+        clearProps: 'transform,opacity',
+        scrollTrigger: {
+          trigger: '.vdownloads__grid',
+          start: 'top 86%',
+          once: true,
+        },
+      });
+    },
+    { scope: sectionRef, dependencies: [reducedMotion] }
+  );
+
+  const handleCardMove = (e: React.PointerEvent<HTMLElement>) => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const x = (((e.clientX - rect.left) / rect.width) * 100).toFixed(1);
+    const y = (((e.clientY - rect.top) / rect.height) * 100).toFixed(1);
+    e.currentTarget.style.setProperty('--mx', `${x}%`);
+    e.currentTarget.style.setProperty('--my', `${y}%`);
+  };
+
   return (
-    <section id="download" className="vdownloads">
+    <section ref={sectionRef} id="download" className="vdownloads">
       <div className="vsite__container">
         <div className="vdownloads__head">
           <h2 className="vsection-title">Install VANTAGE everywhere</h2>
@@ -27,13 +62,19 @@ export const DownloadSection: React.FC<DownloadSectionProps> = ({ onOpenApp }) =
         <div className="vdownloads__grid">
           {/* Windows Card */}
           <article
+            onPointerMove={handleCardMove}
             className={`vplatform-card ${
               visitor === 'windows' ? 'vplatform-card--featured' : ''
             }`}
           >
             <div className="vplatform-card__top">
               <div className="vplatform-card__icon-row">
-                <h3 className="vplatform-card__name">{win.label}</h3>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h3 className="vplatform-card__name">{win.label}</h3>
+                  {visitor === 'windows' && (
+                    <span className="vplatform-pill">Recommended</span>
+                  )}
+                </div>
                 <WindowsEmblem className="w-5 h-5" />
               </div>
               <div className="vplatform-card__meta vsite__num">
@@ -71,13 +112,19 @@ export const DownloadSection: React.FC<DownloadSectionProps> = ({ onOpenApp }) =
 
           {/* Android APK Card */}
           <article
+            onPointerMove={handleCardMove}
             className={`vplatform-card ${
               visitor === 'android' ? 'vplatform-card--featured' : ''
             }`}
           >
             <div className="vplatform-card__top">
               <div className="vplatform-card__icon-row">
-                <h3 className="vplatform-card__name">{android.label}</h3>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h3 className="vplatform-card__name">{android.label}</h3>
+                  {visitor === 'android' && (
+                    <span className="vplatform-pill">Recommended</span>
+                  )}
+                </div>
                 <AndroidEmblem className="w-5 h-5" />
               </div>
               <div className="vplatform-card__meta vsite__num">
@@ -115,13 +162,19 @@ export const DownloadSection: React.FC<DownloadSectionProps> = ({ onOpenApp }) =
 
           {/* Web App Card */}
           <article
+            onPointerMove={handleCardMove}
             className={`vplatform-card ${
               visitor === 'other' ? 'vplatform-card--featured' : ''
             }`}
           >
             <div className="vplatform-card__top">
               <div className="vplatform-card__icon-row">
-                <h3 className="vplatform-card__name">Web Browser</h3>
+                <div className="flex items-center gap-2.5 flex-wrap">
+                  <h3 className="vplatform-card__name">Web Browser</h3>
+                  {visitor === 'other' && (
+                    <span className="vplatform-pill">Recommended</span>
+                  )}
+                </div>
                 <Globe className="w-5 h-5" aria-hidden="true" />
               </div>
               <div className="vplatform-card__meta vsite__num">
