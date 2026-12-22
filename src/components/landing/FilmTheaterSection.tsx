@@ -2,11 +2,80 @@ import React, { useRef, useState } from 'react';
 import { Pause, Play, Volume2, VolumeX } from 'lucide-react';
 import { useReducedMotion } from '../../lib/motion';
 
+type FilmId = 'walkthrough' | 'launch';
+
+interface WalkthroughChapter {
+  id: string;
+  timeLabel: string;
+  seconds: number;
+  title: string;
+}
+
+interface FilmEntry {
+  id: FilmId;
+  tabLabel: string;
+  durationBadge: string;
+  heading: string;
+  description: string;
+  src: string;
+  poster: string;
+  caption: string;
+  chapters?: WalkthroughChapter[];
+}
+
+const WALKTHROUGH_CHAPTERS: WalkthroughChapter[] = [
+  { id: 'login', timeLabel: '0:00', seconds: 0, title: 'Google Sign-In' },
+  { id: 'build', timeLabel: '0:08', seconds: 8.1, title: 'N-Day Challenge' },
+  { id: 'execute', timeLabel: '0:16', seconds: 16.4, title: 'Checkboxes & 80% Win' },
+  { id: 'views', timeLabel: '0:25', seconds: 25.1, title: 'Matrix & GitHub Heatmap' },
+  { id: 'timer', timeLabel: '0:35', seconds: 35.3, title: 'Clock & Overtime' },
+  { id: 'settings', timeLabel: '0:44', seconds: 44.5, title: 'All 6 Settings' },
+];
+
+const FILMS: Record<FilmId, FilmEntry> = {
+  walkthrough: {
+    id: 'walkthrough',
+    tabLabel: 'Full Walkthrough',
+    durationBadge: '1:00',
+    heading: 'Complete 60-second walkthrough',
+    description:
+      'Step-by-step tour from Google sign-in and N-day challenge setup through daily checkboxes, Spreadsheet Matrix, GitHub Heatmap, Overtime timer, and every Setting.',
+    src: '/media/vantage-walkthrough.mp4',
+    poster: '/media/vantage-walkthrough-poster.jpg',
+    caption:
+      'Includes voice narration and UI audio cues. Click any timestamp above or toggle Sound on.',
+    chapters: WALKTHROUGH_CHAPTERS,
+  },
+  launch: {
+    id: 'launch',
+    tabLabel: 'Launch Film',
+    durationBadge: '0:34',
+    heading: 'Watch the 34-second launch film',
+    description:
+      'Real UI captures paired with kinetic motion and a unified Windows and Android showcase.',
+    src: '/media/vantage-launch.mp4',
+    poster: '/media/vantage-poster.jpg',
+    caption:
+      'Launch film plays muted cleanly until sound is toggled on. Press Pause anytime.',
+  },
+};
+
 export const FilmTheaterSection: React.FC = () => {
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const reducedMotion = useReducedMotion();
+  const [activeId, setActiveId] = useState<FilmId>('walkthrough');
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
+  const [currentTime, setCurrentTime] = useState(0);
+
+  const film = FILMS[activeId];
+
+  const selectFilm = (nextId: FilmId) => {
+    if (nextId === activeId) return;
+    setActiveId(nextId);
+    setCurrentTime(0);
+    setPlaying(!reducedMotion);
+  };
 
   const togglePlay = async () => {
     const el = videoRef.current;
@@ -40,15 +109,69 @@ export const FilmTheaterSection: React.FC = () => {
     }
   };
 
+  const jumpToChapter = async (seconds: number) => {
+    const el = videoRef.current;
+    if (!el) return;
+    el.currentTime = seconds;
+    setCurrentTime(seconds);
+    if (muted) {
+      el.muted = false;
+      setMuted(false);
+    }
+    try {
+      await el.play();
+      setPlaying(true);
+    } catch {
+      el.muted = true;
+      setMuted(true);
+      try {
+        await el.play();
+        setPlaying(true);
+      } catch {
+        setPlaying(false);
+      }
+    }
+  };
+
+  const activeChapterIdx = film.chapters
+    ? film.chapters.reduce(
+        (acc, ch, idx) => (currentTime >= ch.seconds - 0.15 ? idx : acc),
+        0
+      )
+    : -1;
+
   return (
     <section id="film" className="vfilm">
       <div className="vsite__container">
+        <div
+          className="vfilm__tabs"
+          role="tablist"
+          aria-label="Choose video to watch"
+        >
+          {(['walkthrough', 'launch'] as FilmId[]).map((id) => {
+            const entry = FILMS[id];
+            const selected = activeId === id;
+            return (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={selected}
+                onClick={() => selectFilm(id)}
+                className="vfilm__tab"
+              >
+                <span>{entry.tabLabel}</span>
+                <span className="vfilm__badge">{entry.durationBadge}</span>
+              </button>
+            );
+          })}
+        </div>
+
         <div className="vfilm__head">
-          <div style={{ maxWidth: '52ch' }}>
-            <h2 className="vsection-title">Watch the 34-second launch film</h2>
+          <div style={{ maxWidth: '58ch' }}>
+            <h2 className="vsection-title">{film.heading}</h2>
             <p className="vsection-lead" style={{ marginTop: 'var(--space-sm)' }}>
-              Real UI captures paired with kinetic motion and a unified Windows and
-              Android showcase.
+              {film.description}
             </p>
           </div>
 
@@ -57,7 +180,7 @@ export const FilmTheaterSection: React.FC = () => {
               type="button"
               onClick={() => void togglePlay()}
               className="vbtn vbtn--secondary"
-              aria-label={playing ? 'Pause launch film' : 'Play launch film'}
+              aria-label={playing ? `Pause ${film.tabLabel}` : `Play ${film.tabLabel}`}
             >
               {playing ? (
                 <Pause className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -72,7 +195,7 @@ export const FilmTheaterSection: React.FC = () => {
               onClick={() => void toggleSound()}
               className="vbtn vbtn--quiet"
               aria-pressed={!muted}
-              aria-label={muted ? 'Unmute launch film' : 'Mute launch film'}
+              aria-label={muted ? `Unmute ${film.tabLabel}` : `Mute ${film.tabLabel}`}
             >
               {muted ? (
                 <VolumeX className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -86,22 +209,42 @@ export const FilmTheaterSection: React.FC = () => {
 
         <figure className="vfilm__frame" style={{ margin: 0 }}>
           <video
+            key={film.id}
             ref={videoRef}
             className="vfilm__video"
-            src="/media/vantage-launch.mp4"
-            poster="/media/vantage-poster.jpg"
+            src={film.src}
+            poster={film.poster}
             playsInline
+            controls
             muted={muted}
             loop
             autoPlay={!reducedMotion}
             preload="metadata"
             onPlay={() => setPlaying(true)}
             onPause={() => setPlaying(false)}
+            onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
           />
         </figure>
-        <p className="vfilm__caption">
-          Launch video plays muted cleanly until sound is toggled on. Press Pause anytime.
-        </p>
+
+        {film.chapters && (
+          <div className="vfilm__chapters" aria-label="Walkthrough chapters">
+            {film.chapters.map((ch, idx) => (
+              <button
+                key={ch.id}
+                type="button"
+                onClick={() => void jumpToChapter(ch.seconds)}
+                className={`vfilm__chapter ${
+                  idx === activeChapterIdx ? 'is-active' : ''
+                }`}
+              >
+                <span className="vfilm__chapter-time">{ch.timeLabel}</span>
+                <span>{ch.title}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
+        <p className="vfilm__caption">{film.caption}</p>
       </div>
     </section>
   );

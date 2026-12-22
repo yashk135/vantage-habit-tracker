@@ -24,7 +24,7 @@ export const LandingNav: React.FC<LandingNavProps> = ({ onOpenApp }) => {
             Product tour
           </a>
           <a href="#film" className="vnav__link">
-            Launch film
+            Walkthrough &amp; film
           </a>
           <a href="#download" className="vnav__link">
             Downloads

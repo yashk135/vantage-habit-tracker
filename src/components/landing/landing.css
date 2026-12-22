@@ -675,6 +675,68 @@
   border-top: 1px solid var(--color-rule-soft);
 }
 
+.vfilm__tabs {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  gap: 4px;
+  padding: 5px;
+  border-radius: var(--radius-pill);
+  background-color: var(--color-paper-2);
+  border: 1px solid var(--color-rule);
+  margin-bottom: var(--space-lg);
+}
+
+.vfilm__tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 38px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--color-muted);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color var(--dur-short) var(--ease-out),
+    color var(--dur-short) var(--ease-out),
+    border-color var(--dur-short) var(--ease-out);
+}
+
+@media (min-width: 40rem) {
+  .vfilm__tab {
+    gap: var(--space-xs);
+    padding: 0 var(--space-md);
+    font-size: var(--text-sm);
+  }
+}
+
+.vfilm__tab:hover {
+  color: var(--color-ink);
+}
+
+.vfilm__tab[aria-selected="true"] {
+  background-color: var(--color-white-pure);
+  color: var(--color-accent-ink);
+}
+
+.vfilm__badge {
+  font-family: var(--font-outlier);
+  font-size: var(--text-xs);
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background-color: rgba(128, 128, 128, 0.16);
+}
+
+.vfilm__tab[aria-selected="true"] .vfilm__badge {
+  background-color: oklch(16% 0.02 152 / 0.12);
+  color: var(--color-accent-ink);
+}
+
 .vfilm__head {
   display: flex;
   flex-wrap: wrap;
@@ -703,6 +765,49 @@
   aspect-ratio: 16 / 9;
   display: block;
   object-fit: cover;
+}
+
+.vfilm__chapters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-xs);
+  margin-top: var(--space-md);
+}
+
+.vfilm__chapter {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-xs);
+  min-height: 36px;
+  padding: 0 var(--space-sm);
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-rule);
+  background-color: var(--color-paper-2);
+  color: var(--color-ink-2);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--dur-short) var(--ease-out),
+    border-color var(--dur-short) var(--ease-out),
+    color var(--dur-short) var(--ease-out);
+}
+
+.vfilm__chapter:hover {
+  border-color: var(--color-muted);
+  color: var(--color-ink);
+}
+
+.vfilm__chapter.is-active {
+  background-color: var(--color-accent-soft);
+  border-color: var(--color-accent);
+  color: var(--color-ink);
+}
+
+.vfilm__chapter-time {
+  font-family: var(--font-outlier);
+  color: var(--color-accent);
+  font-weight: 600;
 }
 
 .vfilm__caption {
