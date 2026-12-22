@@ -1615,9 +1615,11 @@
 .vplatform-card {
   position: relative;
   overflow: hidden;
-  transition: transform 0.35s var(--ease-out),
+  transform: perspective(900px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.24s ease-out,
     border-color 0.35s var(--ease-out),
     box-shadow 0.35s var(--ease-out);
+  will-change: transform;
 }
 
 .vplatform-card::before {
@@ -1626,8 +1628,8 @@
   inset: 0;
   pointer-events: none;
   background: radial-gradient(
-    320px circle at var(--mx, 50%) var(--my, 20%),
-    oklch(72% 0.13 152 / 0.14),
+    340px circle at var(--mx, 50%) var(--my, 20%),
+    oklch(72% 0.13 152 / 0.16),
     transparent 65%
   );
   opacity: 0;
@@ -1635,13 +1637,42 @@
 }
 
 .vplatform-card:hover {
-  transform: translateY(-6px);
+  transform: perspective(900px) translateY(-6px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
   border-color: oklch(72% 0.12 152 / 0.55);
   box-shadow: 0 28px 60px -24px oklch(0% 0 0 / 0.72);
 }
 
 .vplatform-card:hover::before {
   opacity: 1;
+}
+
+.vplatform-card__beam {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  overflow: hidden;
+}
+
+.vplatform-card__beam::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 210%;
+  height: 210%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 255deg,
+    oklch(74% 0.14 152 / 0.9) 315deg,
+    oklch(80% 0.13 84 / 0.72) 345deg,
+    transparent 360deg
+  );
+  animation: vbeam-spin 5.2s linear infinite;
 }
 
 .vplatform-pill {
@@ -1670,12 +1701,482 @@
   }
 }
 
+/* === Wow Layer 2: Aurora Field, Shimmer Headlines, Win Burst FX & Stage Halos === */
+.vbackdrop__aurora {
+  position: absolute;
+  top: -32vh;
+  left: 50%;
+  width: min(140vw, 1500px);
+  height: 88vh;
+  background: radial-gradient(
+    ellipse 66% 54% at 52% 40%,
+    oklch(68% 0.12 152 / 0.16),
+    oklch(72% 0.11 82 / 0.06) 46%,
+    transparent 76%
+  );
+  pointer-events: none;
+  animation: vaurora-breathe 12s ease-in-out infinite alternate;
+}
+
+@keyframes vaurora-breathe {
+  0% {
+    transform: translateX(-50%) scale(1);
+    opacity: 0.85;
+  }
+  100% {
+    transform: translateX(-50%) scale(1.08);
+    opacity: 1;
+  }
+}
+
+.vhero__line-mask {
+  display: block;
+  overflow: hidden;
+  padding-bottom: 0.08em;
+  margin-bottom: -0.08em;
+}
+
+.vhero__word {
+  display: inline-block;
+  will-change: transform;
+}
+
+.vhero__word--shimmer {
+  background: linear-gradient(
+    108deg,
+    var(--color-ink) 8%,
+    var(--color-accent) 44%,
+    oklch(88% 0.06 85) 60%,
+    var(--color-ink) 88%
+  );
+  background-size: 220% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: vtext-shimmer 7.5s linear infinite;
+}
+
+@keyframes vtext-shimmer {
+  0% {
+    background-position: 100% 50%;
+  }
+  100% {
+    background-position: -100% 50%;
+  }
+}
+
+.vbtn--sweep {
+  position: relative;
+  overflow: hidden;
+  will-change: transform;
+}
+
+.vbtn--sweep::after {
+  content: "";
+  position: absolute;
+  inset: -40% -25%;
+  background: linear-gradient(
+    115deg,
+    transparent 35%,
+    rgba(255, 255, 255, 0.55) 50%,
+    transparent 65%
+  );
+  transform: translateX(-110%);
+  animation: vbtn-shine 4.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+@keyframes vbtn-shine {
+  0%,
+  55% {
+    transform: translateX(-110%);
+  }
+  80%,
+  100% {
+    transform: translateX(110%);
+  }
+}
+
+.vworkbench__beam {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1.5px;
+  pointer-events: none;
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask-composite: exclude;
+  overflow: hidden;
+}
+
+.vworkbench__beam::before {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 210%;
+  height: 210%;
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg 255deg,
+    oklch(74% 0.14 152 / 0.85) 315deg,
+    oklch(80% 0.13 84 / 0.72) 345deg,
+    transparent 360deg
+  );
+  animation: vbeam-spin 5.8s linear infinite;
+}
+
+.vworkbench--won {
+  border-color: oklch(72% 0.12 152 / 0.58);
+  box-shadow:
+    0 32px 76px -22px oklch(0% 0 0 / 0.78),
+    0 0 0 1px oklch(72% 0.12 152 / 0.25),
+    0 0 76px -14px oklch(72% 0.14 152 / 0.3);
+}
+
+@keyframes vbeam-spin {
+  from {
+    transform: translate(-50%, -50%) rotate(0deg);
+  }
+  to {
+    transform: translate(-50%, -50%) rotate(360deg);
+  }
+}
+
+.vring {
+  overflow: visible;
+}
+
+.vring__aura {
+  position: absolute;
+  inset: 2px;
+  border-radius: 999px;
+  background: radial-gradient(
+    circle,
+    oklch(72% 0.13 152 / 0.2),
+    transparent 70%
+  );
+  pointer-events: none;
+  animation: vaura-pulse 3.2s ease-in-out infinite alternate;
+}
+
+@keyframes vaura-pulse {
+  0% {
+    transform: scale(0.95);
+    opacity: 0.65;
+  }
+  100% {
+    transform: scale(1.1);
+    opacity: 1;
+  }
+}
+
+.vring__shockwave {
+  position: absolute;
+  inset: 4px;
+  border-radius: 999px;
+  border: 2px solid var(--color-accent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.vring__spark {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 6px;
+  height: 6px;
+  margin: -3px 0 0 -3px;
+  border-radius: 999px;
+  background-color: var(--color-accent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.vring__spark--amber {
+  background-color: var(--color-amber);
+}
+
+.vmini-heat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--color-rule-soft);
+  background-color: oklch(14% 0.01 155 / 0.8);
+}
+
+.vmini-heat__label {
+  font-family: var(--font-outlier);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+
+.vmini-heat__cells {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.vmini-heat__cell {
+  flex: 1;
+  height: 14px;
+  border-radius: 3px;
+  will-change: transform;
+}
+
+.vmini-heat__cell--won {
+  background-color: var(--color-accent);
+}
+
+.vmini-heat__cell--miss {
+  background-color: oklch(72% 0.02 155 / 0.22);
+}
+
+.vmini-heat__cell--amber {
+  background-color: var(--color-amber);
+}
+
+.vmini-heat__cell--today {
+  box-shadow: 0 0 12px oklch(74% 0.14 152 / 0.55);
+}
+
+.vmini-heat__tag {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--color-accent);
+  white-space: nowrap;
+}
+
+.vscroll-cue {
+  display: none;
+}
+
+@media (min-width: 64rem) {
+  .vhero {
+    flex-direction: column;
+    justify-content: center;
+    padding-bottom: 3rem;
+  }
+
+  .vscroll-cue {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: var(--space-lg);
+    text-decoration: none;
+    color: var(--color-muted);
+    font-family: var(--font-outlier);
+    font-size: 0.72rem;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    transition: color var(--dur-short) var(--ease-out);
+  }
+
+  .vscroll-cue:hover {
+    color: var(--color-ink);
+  }
+
+  .vscroll-cue__mouse {
+    width: 18px;
+    height: 28px;
+    border-radius: 999px;
+    border: 1.5px solid var(--color-muted);
+    display: flex;
+    justify-content: center;
+    padding-top: 5px;
+  }
+
+  .vscroll-cue__wheel {
+    width: 3px;
+    height: 6px;
+    border-radius: 999px;
+    background-color: var(--color-accent);
+    animation: vwheel-bob 1.7s ease-in-out infinite;
+  }
+}
+
+@keyframes vwheel-bob {
+  0%,
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+  70% {
+    transform: translateY(7px);
+    opacity: 0.2;
+  }
+}
+
+/* Showcase 3D Hover Tilt, Parallax Overscale & Active Sweep */
+.vscreen-figure {
+  position: relative;
+  transform: perspective(1100px) rotateX(var(--rx, 0deg)) rotateY(var(--ry, 0deg));
+  transition: transform 0.24s ease-out,
+    border-color 0.35s var(--ease-out),
+    box-shadow 0.35s var(--ease-out);
+  will-change: transform;
+}
+
+.vscreen-figure::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(
+    420px circle at var(--mx, 50%) var(--my, 30%),
+    oklch(74% 0.13 152 / 0.11),
+    transparent 65%
+  );
+  opacity: 0;
+  transition: opacity 0.3s var(--ease-out);
+}
+
+.vscreen-figure:hover::after {
+  opacity: 1;
+}
+
+.vscreen-figure--active {
+  border-color: oklch(72% 0.12 152 / 0.56);
+  box-shadow: 0 26px 65px -24px oklch(72% 0.14 152 / 0.25);
+}
+
+.vscreen-figure__desktop,
+.vscreen-figure__mobile {
+  transform: scale(1.06);
+  will-change: transform;
+}
+
+.vscreen-caption {
+  position: relative;
+  z-index: 2;
+  background-color: var(--color-paper-2);
+}
+
+/* Film Theater Stage Glow & Playback Progress Track */
+.vfilm__stage {
+  position: relative;
+}
+
+.vfilm__aura {
+  position: absolute;
+  inset: -16px;
+  border-radius: 26px;
+  background: radial-gradient(
+    ellipse at 50% 45%,
+    oklch(70% 0.13 152 / 0.22),
+    oklch(73% 0.12 80 / 0.11) 46%,
+    transparent 74%
+  );
+  filter: blur(34px);
+  opacity: 0.42;
+  transform: scale(0.96);
+  transition: opacity 0.6s var(--ease-out), transform 0.6s var(--ease-out);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.vfilm__stage--playing .vfilm__aura {
+  opacity: 0.9;
+  transform: scale(1.02);
+}
+
+.vfilm__frame {
+  z-index: 1;
+}
+
+.vfilm__progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background-color: oklch(100% 0 0 / 0.08);
+  pointer-events: none;
+  z-index: 3;
+}
+
+.vfilm__progress-fill {
+  width: 100%;
+  height: 100%;
+  transform-origin: left center;
+  background: linear-gradient(
+    90deg,
+    var(--color-accent),
+    oklch(78% 0.12 84)
+  );
+  transition: transform 0.25s linear;
+}
+
+/* Architecture Band Top Beam + Card Accent Sweep */
+.valabaster__beam {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 3px;
+  transform-origin: left center;
+  background: linear-gradient(
+    90deg,
+    var(--color-accent-ink),
+    oklch(56% 0.11 152),
+    oklch(73% 0.115 78)
+  );
+}
+
+.vmetric-card {
+  position: relative;
+  overflow: hidden;
+}
+
+.vmetric-card::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 3px;
+  background-color: var(--color-accent-ink);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition: transform 0.32s var(--ease-out);
+}
+
+.vmetric-card:hover::after {
+  transform: scaleX(1);
+}
+
+.vcompare tbody tr {
+  transition: background-color 0.24s var(--ease-out);
+}
+
+.vcompare tbody tr:hover {
+  background-color: oklch(91% 0.01 88 / 0.55);
+}
+
 @media (prefers-reduced-motion: reduce) {
   .vbackdrop__orb,
   .vbackdrop__canvas,
+  .vbackdrop__aurora,
   .vfloat-badge,
-  .vplatform-pill {
+  .vplatform-pill,
+  .vhero__word--shimmer,
+  .vbtn--sweep::after,
+  .vworkbench__beam::before,
+  .vplatform-card__beam::before,
+  .vring__aura,
+  .vscroll-cue__wheel {
     animation: none !important;
+  }
+
+  .vhero__word--shimmer {
+    color: var(--color-ink);
+    background: none;
   }
 
   .vsite *,

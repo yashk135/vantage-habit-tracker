@@ -72,6 +72,9 @@ export const FilmTheaterSection: React.FC = () => {
   const [playing, setPlaying] = useState(false);
   const [muted, setMuted] = useState(true);
   const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(60);
+
+  const progress = duration > 0 ? Math.min(1, currentTime / duration) : 0;
 
   useGSAP(
     () => {
@@ -239,28 +242,38 @@ export const FilmTheaterSection: React.FC = () => {
           </div>
         </div>
 
-        <figure
-          ref={frameRef}
-          className={`vfilm__frame ${playing ? 'vfilm__frame--playing' : ''}`}
-          style={{ margin: 0 }}
-        >
-          <video
-            key={film.id}
-            ref={videoRef}
-            className="vfilm__video"
-            src={film.src}
-            poster={film.poster}
-            playsInline
-            controls
-            muted={muted}
-            loop
-            autoPlay={!reducedMotion}
-            preload="metadata"
-            onPlay={() => setPlaying(true)}
-            onPause={() => setPlaying(false)}
-            onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-          />
-        </figure>
+        <div className={`vfilm__stage ${playing ? 'vfilm__stage--playing' : ''}`}>
+          <div className="vfilm__aura" aria-hidden="true" />
+          <figure
+            ref={frameRef}
+            className={`vfilm__frame ${playing ? 'vfilm__frame--playing' : ''}`}
+            style={{ margin: 0 }}
+          >
+            <video
+              key={film.id}
+              ref={videoRef}
+              className="vfilm__video"
+              src={film.src}
+              poster={film.poster}
+              playsInline
+              controls
+              muted={muted}
+              loop
+              autoPlay={!reducedMotion}
+              preload="metadata"
+              onPlay={() => setPlaying(true)}
+              onPause={() => setPlaying(false)}
+              onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 60)}
+              onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
+            />
+            <div className="vfilm__progress" aria-hidden="true">
+              <div
+                className="vfilm__progress-fill"
+                style={{ transform: `scaleX(${progress.toFixed(4)})` }}
+              />
+            </div>
+          </figure>
+        </div>
 
         {film.chapters && (
           <div className="vfilm__chapters" aria-label="Walkthrough chapters">

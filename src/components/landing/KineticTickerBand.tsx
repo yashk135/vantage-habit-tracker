@@ -1,5 +1,8 @@
 import React, { useRef } from 'react';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import { gsap, useGSAP, useReducedMotion } from '../../lib/motion';
+
+gsap.registerPlugin(ScrollTrigger);
 
 const PRIMARY_ITEMS = [
   '80% DAILY WIN RULE',
@@ -45,6 +48,24 @@ export const KineticTickerBand: React.FC = () => {
         duration: 34,
         ease: 'none',
         repeat: -1,
+      });
+
+      const skewTo = gsap.quickTo(wrapRef.current, 'skewX', {
+        duration: 0.35,
+        ease: 'power2.out',
+      });
+
+      ScrollTrigger.create({
+        trigger: wrapRef.current,
+        start: 'top bottom',
+        end: 'bottom top',
+        onUpdate: (self) => {
+          const vel = self.getVelocity();
+          const skew = gsap.utils.clamp(-5.5, 5.5, vel / -260);
+          skewTo(skew);
+        },
+        onLeave: () => skewTo(0),
+        onLeaveBack: () => skewTo(0),
       });
     },
     { scope: wrapRef, dependencies: [reducedMotion] }

@@ -110,6 +110,24 @@ export const InteractiveShowcase: React.FC = () => {
             },
           }
         );
+
+        const media = card.querySelector('.vscreen-figure__desktop, .vscreen-figure__mobile');
+        if (media) {
+          gsap.fromTo(
+            media,
+            { yPercent: -5 },
+            {
+              yPercent: 5,
+              ease: 'none',
+              scrollTrigger: {
+                trigger: card,
+                start: 'top bottom',
+                end: 'bottom top',
+                scrub: 0.5,
+              },
+            }
+          );
+        }
       });
 
       if (railFillRef.current) {
@@ -131,6 +149,22 @@ export const InteractiveShowcase: React.FC = () => {
     },
     { scope: sectionRef, dependencies: [reducedMotion] }
   );
+
+  const handleCardMove = (e: React.PointerEvent<HTMLElement>) => {
+    if (reducedMotion) return;
+    const rect = e.currentTarget.getBoundingClientRect();
+    const nx = (e.clientX - rect.left) / rect.width - 0.5;
+    const ny = (e.clientY - rect.top) / rect.height - 0.5;
+    e.currentTarget.style.setProperty('--rx', `${(-ny * 5.5).toFixed(2)}deg`);
+    e.currentTarget.style.setProperty('--ry', `${(nx * 6.5).toFixed(2)}deg`);
+    e.currentTarget.style.setProperty('--mx', `${((nx + 0.5) * 100).toFixed(1)}%`);
+    e.currentTarget.style.setProperty('--my', `${((ny + 0.5) * 100).toFixed(1)}%`);
+  };
+
+  const handleCardLeave = (e: React.PointerEvent<HTMLElement>) => {
+    e.currentTarget.style.setProperty('--rx', '0deg');
+    e.currentTarget.style.setProperty('--ry', '0deg');
+  };
 
   const handleStepClick = (idx: number) => {
     setActiveIndex(idx);
@@ -223,7 +257,11 @@ export const InteractiveShowcase: React.FC = () => {
               <figure
                 key={step.id}
                 data-capture-card={idx}
-                className="vscreen-figure"
+                onPointerMove={handleCardMove}
+                onPointerLeave={handleCardLeave}
+                className={`vscreen-figure ${
+                  activeIndex === idx ? 'vscreen-figure--active' : ''
+                }`}
               >
                 {viewportMode === 'desktop' ? (
                   <img

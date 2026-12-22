@@ -114,6 +114,24 @@ export const ArchitectureBand: React.FC = () => {
         });
       });
 
+      const beamEl = bandRef.current.querySelector('.valabaster__beam');
+      if (beamEl) {
+        gsap.fromTo(
+          beamEl,
+          { scaleX: 0 },
+          {
+            scaleX: 1,
+            duration: 1.0,
+            ease: 'power3.out',
+            scrollTrigger: {
+              trigger: bandRef.current,
+              start: 'top 86%',
+              once: true,
+            },
+          }
+        );
+      }
+
       gsap.from('.vmetric-card', {
         y: 26,
         opacity: 0,
@@ -161,6 +179,7 @@ export const ArchitectureBand: React.FC = () => {
 
   return (
     <section ref={bandRef} id="system" className="valabaster">
+      <div className="valabaster__beam" aria-hidden="true" />
       <div className="vsite__container">
         <div className="vshowcase__head">
           <h2 className="vsection-title">

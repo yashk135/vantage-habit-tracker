@@ -45,10 +45,19 @@ export const DownloadSection: React.FC<DownloadSectionProps> = ({ onOpenApp }) =
 
   const handleCardMove = (e: React.PointerEvent<HTMLElement>) => {
     const rect = e.currentTarget.getBoundingClientRect();
-    const x = (((e.clientX - rect.left) / rect.width) * 100).toFixed(1);
-    const y = (((e.clientY - rect.top) / rect.height) * 100).toFixed(1);
-    e.currentTarget.style.setProperty('--mx', `${x}%`);
-    e.currentTarget.style.setProperty('--my', `${y}%`);
+    const nx = (e.clientX - rect.left) / rect.width - 0.5;
+    const ny = (e.clientY - rect.top) / rect.height - 0.5;
+    e.currentTarget.style.setProperty('--mx', `${((nx + 0.5) * 100).toFixed(1)}%`);
+    e.currentTarget.style.setProperty('--my', `${((ny + 0.5) * 100).toFixed(1)}%`);
+    if (!reducedMotion) {
+      e.currentTarget.style.setProperty('--rx', `${(-ny * 6.5).toFixed(2)}deg`);
+      e.currentTarget.style.setProperty('--ry', `${(nx * 7.5).toFixed(2)}deg`);
+    }
+  };
+
+  const handleCardLeave = (e: React.PointerEvent<HTMLElement>) => {
+    e.currentTarget.style.setProperty('--rx', '0deg');
+    e.currentTarget.style.setProperty('--ry', '0deg');
   };
 
   return (
@@ -63,10 +72,14 @@ export const DownloadSection: React.FC<DownloadSectionProps> = ({ onOpenApp }) =
           {/* Windows Card */}
           <article
             onPointerMove={handleCardMove}
+            onPointerLeave={handleCardLeave}
             className={`vplatform-card ${
               visitor === 'windows' ? 'vplatform-card--featured' : ''
             }`}
           >
+            {visitor === 'windows' && (
+              <span className="vplatform-card__beam" aria-hidden="true" />
+            )}
             <div className="vplatform-card__top">
               <div className="vplatform-card__icon-row">
                 <div className="flex items-center gap-2.5 flex-wrap">
@@ -113,10 +126,14 @@ export const DownloadSection: React.FC<DownloadSectionProps> = ({ onOpenApp }) =
           {/* Android APK Card */}
           <article
             onPointerMove={handleCardMove}
+            onPointerLeave={handleCardLeave}
             className={`vplatform-card ${
               visitor === 'android' ? 'vplatform-card--featured' : ''
             }`}
           >
+            {visitor === 'android' && (
+              <span className="vplatform-card__beam" aria-hidden="true" />
+            )}
             <div className="vplatform-card__top">
               <div className="vplatform-card__icon-row">
                 <div className="flex items-center gap-2.5 flex-wrap">
@@ -163,10 +180,14 @@ export const DownloadSection: React.FC<DownloadSectionProps> = ({ onOpenApp }) =
           {/* Web App Card */}
           <article
             onPointerMove={handleCardMove}
+            onPointerLeave={handleCardLeave}
             className={`vplatform-card ${
               visitor === 'other' ? 'vplatform-card--featured' : ''
             }`}
           >
+            {visitor === 'other' && (
+              <span className="vplatform-card__beam" aria-hidden="true" />
+            )}
             <div className="vplatform-card__top">
               <div className="vplatform-card__icon-row">
                 <div className="flex items-center gap-2.5 flex-wrap">
